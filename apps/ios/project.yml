@@ -26,6 +26,7 @@ targets:
     platform: iOS
     sources:
       - AudioNet
+      - SystemIntegration
       - path: ../shared
       - path: Generated/audionet_ffi.swift
     info:
@@ -37,6 +38,7 @@ targets:
         UILaunchScreen: {}
         # Streams keep playing and recording with the screen locked.
         UIBackgroundModes: [audio]
+        NSSupportsLiveActivities: true
         NSMicrophoneUsageDescription: "AudioNet sends this iPhone's microphone to your other devices when you choose to."
         NSLocalNetworkUsageDescription: "AudioNet connects directly to your other devices on this network, for the best sound and least delay."
         AudioNetDefaultServer: "$(AUDIONET_DEFAULT_SERVER)"
@@ -62,8 +64,10 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
         # The engine is Rust with a C interface; UniFFI's generated Swift.
         SWIFT_STRICT_CONCURRENCY: minimal
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) AUDIONET_APP"
     dependencies:
       - target: NotificationService
+      - target: AudioNetControls
       - framework: Generated/AudioNetCore.xcframework
         embed: false
       - sdk: AVFoundation.framework
@@ -95,6 +99,28 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.matthewdovi.AudioNet.NotificationService
         GENERATE_INFOPLIST_FILE: NO
         TARGETED_DEVICE_FAMILY: "1,2"
+  # Control Center controls and the per-stream Live Activities.
+  AudioNetControls:
+    type: app-extension
+    platform: iOS
+    sources:
+      - AudioNetControls
+      - SystemIntegration
+    info:
+      path: AudioNetControls/Info.plist
+      properties:
+        CFBundleDisplayName: AudioNet Controls
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.matthewdovi.AudioNet.Controls
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "1,2"
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SWIFT_STRICT_CONCURRENCY: minimal
   AudioNetUITests:
     type: bundle.ui-testing
     platform: iOS

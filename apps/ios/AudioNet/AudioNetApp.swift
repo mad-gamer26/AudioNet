@@ -17,6 +17,8 @@ struct AudioNetApp: App {
             RootView()
                 .environmentObject(model)
                 .environmentObject(Notifications.shared)
+                .onChange(of: model.streams) { _, streams in LiveActivities.shared.sync(streams) }
+                .task { LiveActivities.shared.endLeftovers() }
         }
     }
 }

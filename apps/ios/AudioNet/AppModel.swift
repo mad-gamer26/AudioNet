@@ -36,6 +36,9 @@ enum MainTab: Hashable {
 /// chosen there.
 @MainActor
 final class AppModel: ObservableObject {
+    /// The live model, for the system intents (Control Center, Live Activities, Siri).
+    static weak var shared: AppModel?
+
     /// The accounts this iPhone is signed in to (each with this iPhone's
     /// device id in it as `nodeId`).
     @Published private(set) var accounts: [Account] = []
@@ -109,6 +112,7 @@ final class AppModel: ObservableObject {
     var devices: [Device] { accounts.flatMap { devicesByAccount[$0.nodeId] ?? [] } }
 
     init() {
+        AppModel.shared = self
         AccountStore.prepareTestProfile()
         setShowMeasurements(on: showMeasurements)
         Notifications.shared.accounts = { [unowned self] in self.accounts }
