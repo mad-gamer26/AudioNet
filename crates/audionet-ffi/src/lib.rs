@@ -517,6 +517,14 @@ pub fn set_mic_to_virtmic_volume(volume: f32) {
     audionet_node::mic_monitor::set_volume(volume);
 }
 
+/// Mutes or unmutes the microphone being fed into the virtual microphone,
+/// without changing its volume. Takes effect at once. macOS only.
+#[cfg(target_os = "macos")]
+#[uniffi::export]
+pub fn set_mic_to_virtmic_muted(muted: bool) {
+    audionet_node::mic_monitor::set_muted(muted);
+}
+
 /// The engine's version, e.g. "0.4.0".
 #[uniffi::export]
 pub fn engine_version() -> String {

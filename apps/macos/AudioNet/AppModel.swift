@@ -728,6 +728,8 @@ final class AppModel: ObservableObject {
     @Published var micMonitorStatus = ""
     /// The volume the sent microphone plays into AudioNet at, 0…1 in 5 % steps.
     @Published var micMonitorVolume: Double = 1
+    /// Whether the sent microphone is muted (silence, route still open).
+    @Published var micMonitorMuted = false
 
     /// The slider binding for the sent microphone's volume: applied live.
     func micVolume() -> Binding<Double> {
@@ -738,9 +740,21 @@ final class AppModel: ObservableObject {
                 })
     }
 
-    /// The sent microphone's volume in words, for VoiceOver: "80 percent".
+    /// The mute binding for the sent microphone: applied live, independent of
+    /// the volume so unmuting restores the chosen level.
+    func micMuted() -> Binding<Bool> {
+        Binding(get: { self.micMonitorMuted },
+                set: { m in
+                    self.micMonitorMuted = m
+                    setMicToVirtmicMuted(muted: m)
+                })
+    }
+
+    /// The sent microphone's volume in words, for VoiceOver: "80 percent",
+    /// "80 percent, muted".
     var micVolumeText: String {
-        "\(Int((micMonitorVolume * 100).rounded())) percent"
+        let percent = Int((micMonitorVolume * 100).rounded())
+        return micMonitorMuted ? "\(percent) percent, muted" : "\(percent) percent"
     }
 
     /// This Mac's microphones (its input sources), for the picker. The
@@ -817,6 +831,7 @@ final class AppModel: ObservableObject {
             do {
                 try startMicToVirtmic(sourceId: id)
                 setMicToVirtmicVolume(volume: Float(micMonitorVolume))
+                setMicToVirtmicMuted(muted: micMonitorMuted)
                 micMonitorSource = id
                 micMonitorRunning = true
                 let name = mics.first { $0.id == id }?.name ?? "the microphone"
