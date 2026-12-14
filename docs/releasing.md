@@ -155,6 +155,14 @@ being moved there by the person who uses it.
    would ask for the login password after each update. Versions up to
    0.5.1 used the keychain; the first newer version moves the sign-in into
    the file, which may make macOS ask one last time.
+
+   The app carries the virtual-microphone driver (`apps/macos-driver`,
+   built and signed by `build-core.sh`) in its Resources; Settings installs
+   it into `/Library/Audio/Plug-Ins/HAL`. For a release the driver must be
+   Developer ID signed (so other Macs load it), which `build-core.sh` does
+   when the login keychain is unlocked and a Developer ID identity is
+   present — unlock the keychain before packaging, or the driver is only
+   ad-hoc signed and loads only on this Mac.
 2. Copy `dist/AudioNet-macOS-<version>.zip` and its `.sha256` to the
    machine with the release key and sign the manifest there:
 
