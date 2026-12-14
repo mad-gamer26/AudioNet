@@ -133,18 +133,25 @@ impl ShmWriter {
             if fd < 0 {
                 return Err("could not create the virtual microphone channel".into());
             }
-            // A fresh object has size 0 and is sized once. macOS rejects a
-            // second ftruncate on an already-sized object, so an existing one
-            // of the right size is kept as is (a relaunch, or a leftover from
-            // a past run, continues seamlessly); one of a different size (an
-            // old layout) is removed and remade fresh.
+            // A fresh object has size 0 and is sized once. macOS rounds a
+            // shm object's size up to a whole page, so a reopened object
+            // reports MORE than `size` (e.g. 384088 bytes becomes 393216);
+            // that is the same, usable ring and must be kept as is, so a
+            // relaunch (or a leftover from a past run) continues on the very
+            // same object. Recreating it whenever the reported size is not
+            // exactly `size` would unlink and remake it on every launch,
+            // orphaning the driver's existing mapping (it would keep reading a
+            // dead object and the microphone would be silent until the driver
+            // was reloaded). Only an object genuinely too small — an older,
+            // smaller layout — is removed and remade fresh.
             let mut st: libc::stat = std::mem::zeroed();
             if libc::fstat(fd, &mut st) != 0 {
                 libc::close(fd);
                 return Err("could not size the virtual microphone channel".into());
             }
-            if st.st_size as usize != size {
-                if st.st_size != 0 {
+            let have = st.st_size as usize;
+            if have < size {
+                if have != 0 {
                     libc::close(fd);
                     libc::shm_unlink(name.as_ptr());
                     fd = libc::shm_open(
@@ -312,23 +319,50 @@ mod tests {
     use super::ShmWriter;
     use std::ffi::CStr;
 
-    /// Regression: macOS rejects a second ftruncate on an already-sized POSIX
-    /// object, so opening a channel that already exists must not try to resize
-    /// it. Before the fix the second create failed with "could not size the
-    /// virtual microphone channel" on every relaunch.
+    /// Regression: opening a channel that already exists must keep the very
+    /// same shm object, not recreate it. macOS page-rounds a shm object's
+    /// size, so `fstat` reports more than `sizeof(Shm)` on reopen; a naive
+    /// "size must equal sizeof" check used to unlink and remake the object on
+    /// every relaunch, which orphaned the driver's existing mapping and left
+    /// the microphone silent until the driver was reloaded. The object's
+    /// inode must be stable across reopens.
     #[test]
-    fn reopening_an_existing_channel_succeeds() {
+    fn reopening_an_existing_channel_reuses_the_same_object() {
         let name: &CStr = c"/audionet-mic-test";
         // SAFETY: just removing any stale test object by name.
         unsafe { libc::shm_unlink(name.as_ptr()) };
+
+        // The inode of the named object, to tell reuse from recreation.
+        fn inode_of(name: &CStr) -> u64 {
+            // SAFETY: opens the named object read-only and reads its inode; it
+            // exists because create_named made it.
+            unsafe {
+                let fd = libc::shm_open(name.as_ptr(), libc::O_RDONLY, 0);
+                assert!(fd >= 0, "the channel was not created");
+                let mut st: libc::stat = std::mem::zeroed();
+                assert_eq!(libc::fstat(fd, &mut st), 0);
+                libc::close(fd);
+                st.st_ino as u64
+            }
+        }
+
         let first = ShmWriter::create_named(name);
         assert!(first.is_ok(), "first create failed: {:?}", first.err());
+        let first_inode = inode_of(name);
+
         let second = ShmWriter::create_named(name);
         assert!(
             second.is_ok(),
             "reopening the existing channel failed: {:?}",
             second.err()
         );
+        let second_inode = inode_of(name);
+
+        assert_eq!(
+            first_inode, second_inode,
+            "the channel was recreated (new inode), which would orphan the driver's mapping"
+        );
+
         // SAFETY: remove the throwaway object the test created.
         unsafe { libc::shm_unlink(name.as_ptr()) };
     }
