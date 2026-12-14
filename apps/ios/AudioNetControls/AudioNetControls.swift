@@ -32,7 +32,7 @@ struct MuteAllControl: ControlWidget {
             }
         }
         .displayName("Mute or Unmute All Streams")
-        .description("Flips mute for every running stream on this iPhone.")
+        .description("Flips mute for every running stream on this device.")
     }
 }
 
@@ -45,7 +45,7 @@ struct StopAllControl: ControlWidget {
             }
         }
         .displayName("Stop All Streams")
-        .description("Stops every running stream on this iPhone.")
+        .description("Stops every running stream on this device.")
     }
 }
 

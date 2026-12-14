@@ -68,7 +68,7 @@ struct StreamEntityQuery: EntityQuery {
 
 struct ToggleMuteIntent: LiveActivityIntent {
     static let title: LocalizedStringResource = "Mute or Unmute a Stream"
-    static let description = IntentDescription("Mutes or unmutes a stream on this iPhone. Leave the stream out for every running stream.")
+    static let description = IntentDescription("Mutes or unmutes a stream on this device. Leave the stream out for every running stream.")
     @Parameter(title: "Mute", default: .toggle) var action: SwitchAction
     @Parameter(title: "Stream") var stream: StreamEntity?
     static var parameterSummary: some ParameterSummary { Summary("Mute \(\.$action) \(\.$stream)") }
@@ -92,7 +92,7 @@ struct ToggleMuteIntent: LiveActivityIntent {
 
 struct StopStreamIntent: LiveActivityIntent {
     static let title: LocalizedStringResource = "Stop a Stream"
-    static let description = IntentDescription("Stops a stream on this iPhone. Leave the stream out for every running stream.")
+    static let description = IntentDescription("Stops a stream on this device. Leave the stream out for every running stream.")
     @Parameter(title: "Stream") var stream: StreamEntity?
     static var parameterSummary: some ParameterSummary { Summary("Stop \(\.$stream)") }
 
@@ -112,7 +112,7 @@ struct StopStreamIntent: LiveActivityIntent {
 
 struct AdjustVolumeIntent: LiveActivityIntent {
     static let title: LocalizedStringResource = "Change a Stream's Volume"
-    static let description = IntentDescription("Louder or quieter by 5 percent on this iPhone. Leave the stream out for every running stream.")
+    static let description = IntentDescription("Louder or quieter by 5 percent on this device. Leave the stream out for every running stream.")
     @Parameter(title: "Direction", default: .up) var direction: VolumeDirection
     @Parameter(title: "Stream") var stream: StreamEntity?
     static var parameterSummary: some ParameterSummary { Summary("Make \(\.$stream) \(\.$direction)") }
