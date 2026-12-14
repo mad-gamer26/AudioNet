@@ -196,6 +196,39 @@ struct DevicesTab: View {
 
     var body: some View {
         Form {
+            // When the AudioNet microphone is installed on this Mac, offer to
+            // feed one of its own microphones into it — so on a call that uses
+            // AudioNet you can be heard while also streaming something into it.
+            if model.micDriverInstalled {
+                Section {
+                    Text("Send one of this Mac's microphones into AudioNet, so on a call "
+                        + "that uses AudioNet you can be heard while also streaming something "
+                        + "into it. It stops when you turn it off or quit AudioNet.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                    Picker("Microphone to send", selection: $model.micMonitorSource) {
+                        ForEach(model.inputMics, id: \.id) { mic in
+                            Text(mic.name).tag(mic.id)
+                        }
+                    }
+                    .accessibilityIdentifier("micMonitorSource")
+                    .disabled(model.micMonitorRunning || model.inputMics.isEmpty)
+                    if model.micMonitorRunning {
+                        Button("Stop Sending to AudioNet") { model.stopMicMonitor() }
+                            .accessibilityIdentifier("stopMicMonitor")
+                    } else {
+                        Button("Send to AudioNet") { model.startMicMonitor() }
+                            .disabled(model.inputMics.isEmpty)
+                            .accessibilityIdentifier("startMicMonitor")
+                    }
+                    if !model.micMonitorStatus.isEmpty {
+                        Text(model.micMonitorStatus).font(.callout).foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("AudioNet Microphone").font(.headline)
+                        .accessibilityAddTraits(.isHeader)
+                }
+            }
             // One section per account with visible devices (a heading names
             // the account when there are several; nothing else repeats it).
             // An account with none has no section at all.
@@ -239,6 +272,10 @@ struct DevicesTab: View {
         .formStyle(.grouped)
         .sheet(item: $model.soundSettingsOf) { t in
             SoundSettingsSheet(target: t)
+        }
+        .onAppear {
+            model.refreshMicDriver()
+            model.refreshMicMonitor()
         }
     }
 
@@ -738,30 +775,10 @@ struct SettingsView: View {
                     Text(model.micDriverStatus).font(.callout).foregroundStyle(.secondary)
                 }
                 if model.micDriverInstalled {
-                    Divider()
-                    Text("Send one of this Mac's microphones into AudioNet, so on a call "
-                        + "that uses AudioNet you can be heard while also streaming something "
-                        + "into it. It stops when you turn it off or quit AudioNet.")
+                    Text("To send one of this Mac's microphones into AudioNet, use the "
+                        + "AudioNet Microphone controls on the Devices tab.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
-                    Picker("Microphone to send", selection: $model.micMonitorSource) {
-                        ForEach(model.inputMics, id: \.id) { mic in
-                            Text(mic.name).tag(mic.id)
-                        }
-                    }
-                    .accessibilityIdentifier("micMonitorSource")
-                    .disabled(model.micMonitorRunning || model.inputMics.isEmpty)
-                    if model.micMonitorRunning {
-                        Button("Stop Sending to AudioNet") { model.stopMicMonitor() }
-                            .accessibilityIdentifier("stopMicMonitor")
-                    } else {
-                        Button("Send to AudioNet") { model.startMicMonitor() }
-                            .disabled(model.inputMics.isEmpty)
-                            .accessibilityIdentifier("startMicMonitor")
-                    }
-                    if !model.micMonitorStatus.isEmpty {
-                        Text(model.micMonitorStatus).font(.callout).foregroundStyle(.secondary)
-                    }
                 }
             }
             Section {
@@ -780,7 +797,6 @@ struct SettingsView: View {
         .frame(width: 520)
         .onAppear {
             model.refreshMicDriver()
-            model.refreshMicMonitor()
         }
     }
 }

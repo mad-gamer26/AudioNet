@@ -775,28 +775,41 @@ final class AppModel: ObservableObject {
     }
 
     /// Starts feeding the chosen microphone into the virtual mic, defaulting
-    /// to the system default input if none is chosen.
+    /// to the system default input if none is chosen. Asks for microphone
+    /// access first: without it the capture is silent, so AudioNet would
+    /// carry nothing.
     func startMicMonitor() {
-        let mics = inputMics
-        let id = mics.contains { $0.id == micMonitorSource }
-            ? micMonitorSource
-            : (mics.first { $0.isDefault } ?? mics.first)?.id ?? ""
-        guard !id.isEmpty else {
-            micMonitorStatus = "This Mac has no microphone to send."
-            announce(micMonitorStatus)
-            return
-        }
-        do {
-            try startMicToVirtmic(sourceId: id)
-            micMonitorSource = id
-            micMonitorRunning = true
-            let name = mics.first { $0.id == id }?.name ?? "the microphone"
-            micMonitorStatus = "Sending \(name) to AudioNet."
-            announce(micMonitorStatus)
-        } catch {
-            micMonitorRunning = false
-            micMonitorStatus = "Could not send the microphone to AudioNet: \(describe(error))"
-            announce(micMonitorStatus)
+        Task { @MainActor in
+            await requestMicrophoneIfNeeded()
+            guard AccountStore.isTestProfile
+                || AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else {
+                micMonitorStatus = "Microphone access is off, so there is nothing to send. "
+                    + "Allow it in System Settings, Privacy and Security, Microphone, AudioNet, "
+                    + "then try again."
+                announce(micMonitorStatus)
+                return
+            }
+            let mics = inputMics
+            let id = mics.contains { $0.id == micMonitorSource }
+                ? micMonitorSource
+                : (mics.first { $0.isDefault } ?? mics.first)?.id ?? ""
+            guard !id.isEmpty else {
+                micMonitorStatus = "This Mac has no microphone to send."
+                announce(micMonitorStatus)
+                return
+            }
+            do {
+                try startMicToVirtmic(sourceId: id)
+                micMonitorSource = id
+                micMonitorRunning = true
+                let name = mics.first { $0.id == id }?.name ?? "the microphone"
+                micMonitorStatus = "Sending \(name) to AudioNet."
+                announce(micMonitorStatus)
+            } catch {
+                micMonitorRunning = false
+                micMonitorStatus = "Could not send the microphone to AudioNet: \(describe(error))"
+                announce(micMonitorStatus)
+            }
         }
     }
 
