@@ -708,8 +708,8 @@ final class AppModel: ObservableObject {
     // MARK: Virtual microphone (macOS driver)
 
     /// Whether the AudioNet virtual-microphone driver is installed. When it
-    /// is, "AudioNet microphone" appears as a place to play a stream, and
-    /// other apps can pick "AudioNet" as a microphone.
+    /// is, "AudioNet" appears as a place to play a stream, and other apps can
+    /// pick "AudioNet" as a microphone.
     @Published var micDriverInstalled = AppModel.isMicDriverInstalled()
     /// An install or uninstall is running (waiting on the admin prompt).
     @Published var micDriverBusy = false

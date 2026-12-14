@@ -878,7 +878,8 @@ fn device_control(_: &SettingsSnapshot, _cpal_id: &str, _input: bool) -> Option<
 fn virtmic_destination() -> DestinationInfo {
     DestinationInfo {
         id: "virtmic:1".to_owned(),
-        name: "AudioNet microphone".to_owned(),
+        // Named like the device other apps see, not "AudioNet microphone".
+        name: "AudioNet".to_owned(),
         is_default: false,
         control: None,
     }

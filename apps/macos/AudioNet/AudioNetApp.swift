@@ -129,7 +129,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.messageText = "Use AudioNet as a microphone?"
         alert.informativeText =
             "AudioNet can install a microphone that other apps on this Mac — calls, "
-            + "recording apps — can use. You then choose \"AudioNet microphone\" as where "
+            + "recording apps — can use. You then choose \"AudioNet\" as where "
             + "to play a stream, and it reaches that microphone. You can install or remove "
             + "it any time in Settings. Installing asks for your administrator password "
             + "and briefly restarts the sound system."

@@ -22,7 +22,7 @@ pub fn open(source: Box<dyn RenderSource>) -> Result<(Box<dyn StreamGuard>, Stri
             _handle: handle,
             _use: StreamUse::begin(false),
         }),
-        "AudioNet microphone".to_owned(),
+        "AudioNet".to_owned(),
     ))
 }
 
