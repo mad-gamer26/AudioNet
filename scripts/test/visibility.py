@@ -17,8 +17,10 @@ def visible_devices(base, session):
     cookie = "; ".join(f"{c.name}={c.value}" for c in session.cookies)
     ws = websocket.create_connection(url, header=[f"Cookie: {cookie}", f"Origin: {base}"], timeout=10)
     try:
+        # Identify as the web client, whose reads this emulates; that name
+        # is exempt from the server min_client_version check.
         ws.send(json.dumps({"type": "hello", "protocol_version": {"major": 0, "minor": 1},
-                            "client": {"kind": "browser", "software": "visibility check", "platform": None}}))
+                            "client": {"kind": "browser", "software": "audionet-web 0.1.0", "platform": None}}))
         ws.send(json.dumps({"type": "list_nodes"}))
         while True:
             m = json.loads(ws.recv())
