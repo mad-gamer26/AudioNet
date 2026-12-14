@@ -726,6 +726,22 @@ final class AppModel: ObservableObject {
     @Published var micMonitorRunning = false
     @Published var micMonitorSource = ""
     @Published var micMonitorStatus = ""
+    /// The volume the sent microphone plays into AudioNet at, 0…1 in 5 % steps.
+    @Published var micMonitorVolume: Double = 1
+
+    /// The slider binding for the sent microphone's volume: applied live.
+    func micVolume() -> Binding<Double> {
+        Binding(get: { self.micMonitorVolume },
+                set: { v in
+                    self.micMonitorVolume = v
+                    setMicToVirtmicVolume(volume: Float(v))
+                })
+    }
+
+    /// The sent microphone's volume in words, for VoiceOver: "80 percent".
+    var micVolumeText: String {
+        "\(Int((micMonitorVolume * 100).rounded())) percent"
+    }
 
     /// This Mac's microphones (its input sources), for the picker. The
     /// virtual mic itself is never among them (the engine omits it).
@@ -800,6 +816,7 @@ final class AppModel: ObservableObject {
             }
             do {
                 try startMicToVirtmic(sourceId: id)
+                setMicToVirtmicVolume(volume: Float(micMonitorVolume))
                 micMonitorSource = id
                 micMonitorRunning = true
                 let name = mics.first { $0.id == id }?.name ?? "the microphone"

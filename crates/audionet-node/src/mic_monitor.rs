@@ -9,6 +9,7 @@
 //! [`stop`] (or quitting the app) ends it.
 
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Mutex;
 
 use audionet_audio::render::RenderSource;
@@ -28,6 +29,19 @@ const OUT_RATE: u32 = 48_000;
 const MAX_FIFO_FRAMES: usize = OUT_RATE as usize / 20;
 
 static MONITOR: Mutex<Option<Box<dyn StreamGuard>>> = Mutex::new(None);
+
+/// The gain applied to the microphone as it is sent, as the bits of an `f32`
+/// in `0.0..=1.0` (the UI sets it in 5 % steps). It lives on past `stop` so
+/// the chosen level is kept for the next time the microphone is sent; it is
+/// read afresh on every render, so a change takes effect at once.
+static MIC_VOLUME: AtomicU32 = AtomicU32::new(1.0f32.to_bits());
+
+/// Sets the volume of the microphone being sent into the virtual microphone,
+/// `0.0` (silent) to `1.0` (full). Takes effect immediately, whether or not a
+/// monitor is running.
+pub fn set_volume(volume: f32) {
+    MIC_VOLUME.store(volume.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
+}
 
 /// Starts feeding `source_id` (an `input:` id from `local_audio`) into the
 /// virtual microphone, replacing any monitor already running.
@@ -126,9 +140,11 @@ impl RenderSource for MicBridge {
                 fifo.drain(..drop);
             }
         }
-        // Fill the output; silence whatever the microphone has not supplied.
+        // Fill the output at the chosen volume; silence whatever the
+        // microphone has not supplied.
+        let gain = f32::from_bits(MIC_VOLUME.load(Ordering::Relaxed));
         for sample in out.iter_mut() {
-            *sample = fifo.pop_front().unwrap_or(0.0);
+            *sample = fifo.pop_front().unwrap_or(0.0) * gain;
         }
     }
 }

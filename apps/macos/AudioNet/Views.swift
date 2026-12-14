@@ -216,6 +216,12 @@ struct DevicesTab: View {
                     if model.micMonitorRunning {
                         Button("Stop Sending to AudioNet") { model.stopMicMonitor() }
                             .accessibilityIdentifier("stopMicMonitor")
+                        LabeledContent("Microphone Volume") {
+                            Slider(value: model.micVolume(), in: 0...1, step: 0.05)
+                                .accessibilityLabel("Microphone Volume")
+                                .accessibilityValue(model.micVolumeText)
+                                .accessibilityIdentifier("micMonitorVolume")
+                        }
                     } else {
                         Button("Send to AudioNet") { model.startMicMonitor() }
                             .disabled(model.inputMics.isEmpty)

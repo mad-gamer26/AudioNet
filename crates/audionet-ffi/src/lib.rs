@@ -508,6 +508,15 @@ pub fn stop_mic_to_virtmic() {
     audionet_node::mic_monitor::stop();
 }
 
+/// Sets the volume of the microphone being fed into the virtual microphone,
+/// `0.0` (silent) to `1.0` (full). Takes effect at once; kept for the next
+/// time a microphone is sent. macOS only.
+#[cfg(target_os = "macos")]
+#[uniffi::export]
+pub fn set_mic_to_virtmic_volume(volume: f32) {
+    audionet_node::mic_monitor::set_volume(volume);
+}
+
 /// The engine's version, e.g. "0.4.0".
 #[uniffi::export]
 pub fn engine_version() -> String {
