@@ -145,7 +145,6 @@ struct SignInView: View {
 /// on the Mac.
 struct MainView: View {
     @EnvironmentObject var model: AppModel
-    @State private var showMicReminder = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -175,24 +174,9 @@ struct MainView: View {
             }
             .padding(12)
         }
-        .onAppear {
-            if !model.micDriverReminderShown && !model.micDriverInstalled {
-                showMicReminder = true
-            }
-        }
-        .alert("Use AudioNet as a microphone?", isPresented: $showMicReminder) {
-            Button("Install Now") {
-                model.micDriverReminderShown = true
-                model.installMicDriver()
-            }
-            Button("Later", role: .cancel) { model.micDriverReminderShown = true }
-        } message: {
-            Text("AudioNet can install a microphone that other apps on this Mac — calls, "
-                + "recording apps — can use. You then choose \"AudioNet microphone\" as where "
-                + "to play a stream, and it reaches that microphone. You can install or remove "
-                + "it any time in Settings. Installing asks for your administrator password "
-                + "and briefly restarts the sound system.")
-        }
+        // The one-time microphone reminder is shown by the app delegate as a
+        // native alert at launch, so it reaches a Mac that starts in the menu
+        // bar (no window), not only when this view appears.
     }
 
     private var statusText: String {

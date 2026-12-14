@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 @main
@@ -64,10 +65,18 @@ extension Scene {
 /// brings the Dock icon back.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    weak var model: AppModel?
+    weak var model: AppModel? {
+        // The model reaches the delegate from a view's onAppear (the window's
+        // RootView, or the menu bar label when the app starts hidden). As soon
+        // as it does, offer the microphone once.
+        didSet { if model != nil { scheduleMicReminder() } }
+    }
     /// Opens the main window (SwiftUI's openWindow, handed over by the menu
     /// bar icon, which exists from launch even when the window does not).
     var openMain: (() -> Void)?
+
+    /// The one-time microphone offer runs at most once a launch.
+    private var micReminderDone = false
 
     private static var settings: UserDefaults { AccountStore.settings }
 
@@ -98,6 +107,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 NSApp.setActivationPolicy(.accessory)
             }
         }
+    }
+
+    /// After the model arrives, let launch settle, then show the one-time
+    /// microphone offer. Deferred so any window suppression and the menu bar
+    /// set-up finish first.
+    private func scheduleMicReminder() {
+        guard !micReminderDone, let model else { return }
+        micReminderDone = true
+        Task { @MainActor [weak self] in self?.offerMicDriver(model) }
+    }
+
+    /// Shows the one-time offer to install the virtual-microphone driver as a
+    /// native alert, regardless of whether a window is open (so it reaches a
+    /// Mac that starts in the menu bar). It opens nothing else.
+    private func offerMicDriver(_ model: AppModel) {
+        model.refreshMicDriver()
+        guard !model.micDriverReminderShown, !model.micDriverInstalled else { return }
+        model.micDriverReminderShown = true
+        let alert = NSAlert()
+        alert.messageText = "Use AudioNet as a microphone?"
+        alert.informativeText =
+            "AudioNet can install a microphone that other apps on this Mac — calls, "
+            + "recording apps — can use. You then choose \"AudioNet microphone\" as where "
+            + "to play a stream, and it reaches that microphone. You can install or remove "
+            + "it any time in Settings. Installing asks for your administrator password "
+            + "and briefly restarts the sound system."
+        alert.addButton(withTitle: "Install Now")
+        alert.addButton(withTitle: "Later")
+        // Bring the alert to the front even when AudioNet runs only in the
+        // menu bar (an accessory app is not frontmost on its own).
+        NSApp.activate(ignoringOtherApps: true)
+        if alert.runModal() == .alertFirstButtonReturn { model.installMicDriver() }
     }
 
     /// Opening AudioNet again while it runs (Spotlight, Launchpad, the
@@ -157,7 +198,13 @@ struct MenuBarLabel: View {
         let visible = !model.visibleAccounts.isEmpty
         Label("AudioNet", systemImage: visible ? "waveform.circle.fill" : "waveform.circle")
             .accessibilityLabel(visible ? "AudioNet, visible" : "AudioNet, not visible")
-            .onAppear { delegate.openMain = { openWindow(id: "main") } }
+            .onAppear {
+                delegate.openMain = { openWindow(id: "main") }
+                // The menu bar label exists from launch even when no window
+                // does, so this hands the delegate the model when the app
+                // starts in the menu bar.
+                delegate.model = model
+            }
     }
 }
 
