@@ -19,6 +19,8 @@ pub mod agent;
 pub mod android_names;
 pub mod audio;
 pub mod config;
+#[cfg(target_os = "macos")]
+pub mod coreaudio_virtmic;
 #[cfg(not(windows))]
 pub mod cpal_audio;
 pub mod mdns;

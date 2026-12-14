@@ -564,6 +564,12 @@ impl NodeAudio for CpalNodeAudio {
             if is_own_aggregate(id.id(), &name) {
                 continue;
             }
+            // Our own virtual microphone: it is fed as a destination (below),
+            // never listed as a source (it would capture what we feed it).
+            #[cfg(target_os = "macos")]
+            if id.id().contains("AudioNetVirtualMicrophone") {
+                continue;
+            }
             let (input_name, output_name) = if cfg!(target_os = "ios") {
                 (IOS_NAMES.0.to_owned(), IOS_NAMES.1.to_owned())
             } else {
@@ -608,6 +614,18 @@ impl NodeAudio for CpalNodeAudio {
                     control: device_control(&settings, &id.to_string(), false),
                 });
             }
+        }
+        // The AudioNet virtual microphone: a destination that plays into the
+        // input-only "AudioNet" device other apps can pick as a microphone.
+        // Offered only when its driver is installed.
+        #[cfg(target_os = "macos")]
+        if crate::coreaudio_virtmic::is_installed() {
+            destinations.push(DestinationInfo {
+                id: "virtmic:1".to_owned(),
+                name: "AudioNet microphone".to_owned(),
+                is_default: false,
+                control: None,
+            });
         }
         Ok((sources, destinations))
     }
@@ -755,6 +773,10 @@ impl NodeAudio for CpalNodeAudio {
         destination_id: &str,
         mut source: Box<dyn RenderSource>,
     ) -> Result<(Box<dyn StreamGuard>, String), String> {
+        #[cfg(target_os = "macos")]
+        if destination_id.starts_with("virtmic:") {
+            return crate::coreaudio_virtmic::open(source);
+        }
         let id = destination_id
             .strip_prefix("output:")
             .ok_or_else(|| format!("this device cannot play to {destination_id}"))?

@@ -10,6 +10,10 @@ publish.workspace = true
 # The same objc2 crates cpal already uses for Core Audio (no new
 # dependency in the build).
 [target.'cfg(target_os = "macos")'.dependencies]
+# Render sources and the monotonic clock, to mix streams into the virtual
+# microphone, plus POSIX shared memory to hand them to its driver.
+audionet-audio.workspace = true
+libc.workspace = true
 objc2 = "0.6"
 objc2-core-audio = { version = "0.3", default-features = false, features = ["std", "AudioHardware", "objc2", "objc2-core-audio-types", "objc2-foundation"] }
 objc2-core-audio-types = { version = "0.3", default-features = false, features = ["std", "CoreAudioBaseTypes"] }

@@ -27,5 +27,10 @@ mod mute;
 #[cfg(target_os = "macos")]
 pub mod settings;
 
+/// Feeds the AudioNet virtual-microphone driver (apps/macos-driver): a
+/// destination that plays into the input-only "AudioNet" device.
+#[cfg(target_os = "macos")]
+pub mod virtmic;
+
 #[cfg(target_os = "macos")]
 pub use mute::OutputMute;

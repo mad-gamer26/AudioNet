@@ -310,6 +310,8 @@ dependencies = [
 name = "audionet-coreaudio"
 version = "1.4.0"
 dependencies = [
+ "audionet-audio",
+ "libc",
  "objc2",
  "objc2-core-audio",
  "objc2-core-audio-types",

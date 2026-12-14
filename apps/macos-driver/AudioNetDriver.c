@@ -66,9 +66,13 @@ static Float64 gAnchorSampleTime = 0;
 static UInt64 gHostTicksPerRing = 0; /* host ticks in one ring period */
 static UInt64 gNumberTimeStamps = 0;
 
-/* Shared-memory ring (reader side). */
-static int gShmFd = -1;
-static audionet_shm_t *gShm = NULL;
+/* Shared-memory ring (reader side). The pointer is published atomically by
+ * the monitor thread (below) and read without a lock on the IO thread. */
+static int gShmFd = -1;                      /* monitor thread only */
+static ino_t gShmInode = 0;                  /* monitor thread only */
+static audionet_shm_t *_Atomic gShm = NULL;
+static pthread_t gMonitorThread;
+static int gMonitorStarted = 0;
 static UInt64 gReadFrame = 0;        /* device read cursor, in frames */
 static int gNeedResync = 1;
 
@@ -79,45 +83,63 @@ static double gHostTicksPerSecond = 0.0;
 /* Shared memory                                                       */
 /* ------------------------------------------------------------------ */
 
-static void ShmOpen(void)
+/* Is a mapped ring present and initialised by a writer? */
+static int ShmReady(const audionet_shm_t *shm)
 {
-    if (gShm != NULL) {
-        return;
-    }
+    return shm != NULL && shm->magic == AUDIONET_SHM_MAGIC &&
+           shm->version == AUDIONET_SHM_VERSION &&
+           shm->ring_frames == AUDIONET_RING_FRAMES;
+}
+
+/*
+ * Keep the shared ring mapped whenever the writer's object exists, so the
+ * mapping does not depend on which of the producer (AudioNet) or consumer
+ * (a recording app) starts first. Runs off the IO path.
+ *
+ * On a fresh object (a new inode, after the writer was reinstalled) we map
+ * the new one and publish it atomically; we never unmap the old mapping,
+ * because the IO thread may be reading it without a lock. Remaps happen
+ * only when the writer recreates its object, which it does not do in normal
+ * use, so nothing accumulates in practice.
+ */
+static void ShmPoll(void)
+{
     int fd = shm_open(AUDIONET_SHM_NAME, O_RDONLY, 0);
     if (fd < 0) {
-        LOG("shm_open(%{public}s) failed (no writer yet)", AUDIONET_SHM_NAME);
+        return; /* no writer yet */
+    }
+    struct stat st;
+    if (fstat(fd, &st) != 0) {
+        close(fd);
+        return;
+    }
+    if (gShmFd >= 0 && st.st_ino == gShmInode) {
+        close(fd); /* already mapped to this object */
         return;
     }
     void *p = mmap(NULL, sizeof(audionet_shm_t), PROT_READ, MAP_SHARED, fd, 0);
     if (p == MAP_FAILED) {
-        LOG("mmap of shared memory failed");
         close(fd);
         return;
     }
-    gShmFd = fd;
-    gShm = (audionet_shm_t *)p;
-    LOG("mapped shared memory; magic=0x%x version=%u", gShm->magic, gShm->version);
-}
-
-static void ShmClose(void)
-{
-    if (gShm != NULL) {
-        munmap((void *)gShm, sizeof(audionet_shm_t));
-        gShm = NULL;
-    }
     if (gShmFd >= 0) {
-        close(gShmFd);
-        gShmFd = -1;
+        close(gShmFd); /* old mapping is intentionally left in place */
     }
+    gShmFd = fd;
+    gShmInode = st.st_ino;
+    atomic_store_explicit(&gShm, (audionet_shm_t *)p, memory_order_release);
+    LOG("mapped shared memory; magic=0x%x version=%u",
+        ((audionet_shm_t *)p)->magic, ((audionet_shm_t *)p)->version);
 }
 
-/* Is the shared ring present and initialised by a writer? */
-static int ShmReady(void)
+static void *MonitorMain(void *arg)
 {
-    return gShm != NULL && gShm->magic == AUDIONET_SHM_MAGIC &&
-           gShm->version == AUDIONET_SHM_VERSION &&
-           gShm->ring_frames == AUDIONET_RING_FRAMES;
+    (void)arg;
+    for (;;) {
+        ShmPoll();
+        usleep(500000); /* 0.5 s */
+    }
+    return NULL;
 }
 
 /* ------------------------------------------------------------------ */
@@ -182,6 +204,16 @@ static OSStatus Initialize(AudioServerPlugInDriverRef inDriver, AudioServerPlugI
     gHostTicksPerRing =
         (UInt64)((AUDIONET_RING_FRAMES / gSampleRate) * gHostTicksPerSecond);
     LOG("Initialize: ticks/sec=%.0f ticks/ring=%llu", gHostTicksPerSecond, gHostTicksPerRing);
+
+    if (!gMonitorStarted) {
+        pthread_attr_t attr;
+        pthread_attr_init(&attr);
+        pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+        if (pthread_create(&gMonitorThread, &attr, MonitorMain, NULL) == 0) {
+            gMonitorStarted = 1;
+        }
+        pthread_attr_destroy(&attr);
+    }
     return 0;
 }
 
@@ -582,7 +614,8 @@ static OSStatus StartIO(AudioServerPlugInDriverRef inDriver, AudioObjectID inDev
     (void)inDriver; (void)inDeviceObjectID; (void)inClientID;
     pthread_mutex_lock(&gMutex);
     if (gIOCount == 0) {
-        ShmOpen();
+        /* The monitor thread keeps the ring mapped; here we only anchor the
+         * clock and start the read cursor fresh. */
         gNumberTimeStamps = 0;
         gAnchorHostTime = mach_absolute_time();
         gAnchorSampleTime = 0;
@@ -601,9 +634,6 @@ static OSStatus StopIO(AudioServerPlugInDriverRef inDriver, AudioObjectID inDevi
     pthread_mutex_lock(&gMutex);
     if (gIOCount > 0) {
         --gIOCount;
-    }
-    if (gIOCount == 0) {
-        ShmClose();
     }
     pthread_mutex_unlock(&gMutex);
     LOG("StopIO (clients=%llu)", gIOCount);
@@ -690,21 +720,22 @@ static OSStatus DoIOOperation(AudioServerPlugInDriverRef inDriver, AudioObjectID
     UInt32 frames = inIOBufferFrameSize;
     memset(out, 0, (size_t)frames * AUDIONET_CHANNELS * sizeof(float));
 
-    if (!ShmReady()) {
+    const audionet_shm_t *shm = atomic_load_explicit(&gShm, memory_order_acquire);
+    if (!ShmReady(shm)) {
         return 0; /* silence */
     }
 
     /* Freshness: if the writer has not written recently, stay silent and
      * force a resync so we start cleanly when it returns. */
     UInt64 nowHost = mach_absolute_time();
-    UInt64 lastHost = gShm->host_time;
+    UInt64 lastHost = shm->host_time;
     double ageSec = (nowHost > lastHost) ? (double)(nowHost - lastHost) / gHostTicksPerSecond : 0.0;
     if (ageSec > 0.25) {
         gNeedResync = 1;
         return 0;
     }
 
-    UInt64 w = atomic_load_explicit((_Atomic uint64_t *)&gShm->write_frame, memory_order_acquire);
+    UInt64 w = atomic_load_explicit((_Atomic uint64_t *)&shm->write_frame, memory_order_acquire);
 
     /* Keep ~2 IO buffers of lead so small jitter does not underrun. */
     UInt64 lead = (UInt64)frames * 2;
@@ -718,8 +749,8 @@ static OSStatus DoIOOperation(AudioServerPlugInDriverRef inDriver, AudioObjectID
         /* Only read positions the writer has produced and not yet overwritten. */
         if (pos < w && pos + AUDIONET_RING_FRAMES > w) {
             UInt64 slot = (pos % AUDIONET_RING_FRAMES) * AUDIONET_CHANNELS;
-            out[i * AUDIONET_CHANNELS + 0] = gShm->samples[slot + 0];
-            out[i * AUDIONET_CHANNELS + 1] = gShm->samples[slot + 1];
+            out[i * AUDIONET_CHANNELS + 0] = shm->samples[slot + 0];
+            out[i * AUDIONET_CHANNELS + 1] = shm->samples[slot + 1];
         }
         /* else: leave the silence memset wrote */
     }
