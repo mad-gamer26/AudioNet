@@ -620,12 +620,7 @@ impl NodeAudio for CpalNodeAudio {
         // Offered only when its driver is installed.
         #[cfg(target_os = "macos")]
         if crate::coreaudio_virtmic::is_installed() {
-            destinations.push(DestinationInfo {
-                id: "virtmic:1".to_owned(),
-                name: "AudioNet microphone".to_owned(),
-                is_default: false,
-                control: None,
-            });
+            destinations.push(virtmic_destination());
         }
         Ok((sources, destinations))
     }
@@ -874,6 +869,21 @@ fn device_control(_: &SettingsSnapshot, _cpal_id: &str, _input: bool) -> Option<
     None
 }
 
+/// The AudioNet virtual microphone as a stream destination (a place to play
+/// a stream into, which other apps then read as the "AudioNet" microphone).
+/// Its `control` is always `None`: controllers list only endpoints that have
+/// `control` among the sound settings the account can change, so the virtual
+/// microphone never appears there — it is only a stream destination.
+#[cfg(target_os = "macos")]
+fn virtmic_destination() -> DestinationInfo {
+    DestinationInfo {
+        id: "virtmic:1".to_owned(),
+        name: "AudioNet microphone".to_owned(),
+        is_default: false,
+        control: None,
+    }
+}
+
 /// Which device (cpal id) and direction an endpoint id names: `input:` a
 /// microphone, `output:` an output, `loopback:` the output it plays.
 fn endpoint_target(target: &str) -> Result<(&str, bool), String> {
@@ -972,6 +982,15 @@ mod tests {
         ] {
             assert!(!is_own_aggregate(uid, name), "{name}");
         }
+    }
+
+    // The virtual microphone is a stream destination only, never one of the
+    // sound settings other devices can change: it carries no `control`, and
+    // controllers list only endpoints that have one.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_virtual_microphone_is_not_a_changeable_sound_setting() {
+        assert!(super::virtmic_destination().control.is_none());
     }
 
     use super::{is_own_aggregate, linux_monitor};
