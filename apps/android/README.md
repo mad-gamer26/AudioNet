@@ -28,8 +28,8 @@ What it does today, like the iPhone app:
 * Streams started here: state in words, Mute, Volume, Stop; measurements
   when "Show Measurements" is on (Settings).
 * Accounts: each with its visibility switch and Sign Out; below them Add
-  Account and one Manage Devices (the web client, to rename or remove
-  devices).
+  Account and Open Web Client (to rename or remove devices, among other
+  things).
 * Settings: Show Measurements, the status log (Copy), versions.
 * Stays connected with the screen off: a foreground service with the
   notification Android requires, saying the state in words ("Connected to

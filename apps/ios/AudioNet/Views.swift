@@ -379,7 +379,7 @@ struct StreamSheet: View {
 }
 
 /// The accounts this iPhone is signed in to: its visibility in each, Sign
-/// Out; then, once for all, Add Account and the web client's Manage Devices.
+/// Out; then, once for all, Add Account and Open Web Client.
 struct AccountsScreen: View {
     @EnvironmentObject var model: AppModel
     /// The account Sign Out was chosen for (asked first).
@@ -410,8 +410,8 @@ struct AccountsScreen: View {
             Section {
                 NavigationLink("Add Account") { SignInView(adding: true) }
                     .accessibilityIdentifier("addAccount")
-                ManageDevicesButton(title: "Manage Devices", accounts: model.accounts)
-                Text("Rename and remove your devices in Manage Devices, in the web client.")
+                OpenWebClientButton(accounts: model.accounts)
+                Text("Rename and remove your devices in the web client, in Manage devices.")
             }
         }
         .headerProminence(.increased)

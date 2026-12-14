@@ -53,7 +53,7 @@ through everything at once:
   the status log opens from Settings.
 * Web client: four tabs (the WAI-ARIA tabs pattern: arrow keys, Home,
   End): **Devices**, **Streams**, **Manage devices** and **Account**.
-  `?manage` in the address (the apps' Manage devices button) opens Manage
+  `?manage` in the address (apps up to 1.4.0 used it) opens Manage
   devices.
 
 ## Several accounts (Windows, Mac, iPhone and Android apps)
@@ -62,23 +62,22 @@ An app can be signed in to several AudioNet accounts at once; it is then a
 separate device in each (the web client stays one account at a time).
 Visibility is chosen per account (see *Visibility*).
 
-* Windows, Accounts tab: a list (one line per account: "mad-gamer26 on
-  audionet.example.com, as "Studio PC": visible"), the Visible checkbox
-  for the selected account, "Sign out of the selected account" (it asks
+* Windows and Mac, Accounts tab: a list (on the Mac a table; one row per
+  account: "mad-gamer26 on audionet.example.com, as "Studio PC":
+  visible"), the Visible checkbox for the selected account, "Sign out of the selected account" (it asks
   first), **Add account…** (the sign-in page again, with Cancel; its
-  button reads "Add account"), **Manage devices…** and **Open web
-  client**. With several accounts the device tree has one top-level item
+  button reads "Add account"; on the Mac a sheet, Escape cancels) and
+  **Open web client** (the selected account's server). On Windows, with several accounts the device tree has one top-level item
   per account ("Devices in mad-gamer26 on audionet.example.com (3
   devices)", open by default) holding its devices.
-* Mac, iPhone and Android, Accounts tab: a section per account with its
+* iPhone and Android, Accounts tab: a section per account with its
   visibility switch and Sign Out (named "Sign Out of mad-gamer26 on
-  ..."), then, once for all accounts, Add Account (on the Mac a sheet;
-  Escape cancels) and Manage Devices (with accounts on different servers
-  it asks which server).
+  ..."), then, once for all accounts, Add Account and Open Web Client
+  (with accounts on different servers it asks which server).
 * With several accounts, the devices come in one section per account,
   headed "Devices in mad-gamer26 on audionet.example.com".
 * Renaming and removing devices is in the web client's Manage devices,
-  which every app's Manage devices button opens in the browser.
+  reached with every app's Open web client button.
 
 ## Visibility (Windows, Mac, iPhone and Android apps)
 
@@ -96,14 +95,14 @@ visible.") is written to the log; the iPhone app also announces it, once,
 when the change has lasted a couple of seconds. Device lists are in
 alphabetical order, also when a device appears.
 
-* Windows: the Accounts tab's "Visible to my other devices" checkbox acts
-  on the selected account ("... in the selected account" when there are
-  several); the tray menu's "Hide this computer from my other devices" /
+* Windows and Mac: the Accounts tab's "Visible to my other devices"
+  checkbox acts on the selected account ("... in the selected account"
+  when there are several); on Windows the tray menu's "Hide this computer from my other devices" /
   "Make this computer visible to my other devices" acts on every account.
-* Mac, iPhone and Android: a switch per account, "Visible to My Other
+* iPhone and Android: a switch per account, "Visible to My Other
   Devices" (its spoken name adds "in mad-gamer26 on ..." when there are
-  several), with a line under it saying what that means now; the Mac's
-  menu bar menu has Hide This Mac / Make This Mac Visible for every
+  several), with a line under it saying what that means now.
+* The Mac's menu bar menu has Hide This Mac / Make This Mac Visible for every
   account.
 * Sign Out asks first, then removes the device from that account on the
   server (nothing is left behind), whether it is visible or not.

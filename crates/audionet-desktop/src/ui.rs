@@ -6,7 +6,7 @@
 //! Devices (the account's visible devices: listen and send), Streams (the
 //! streams this computer started: stop, mute, volume), Accounts (the
 //! accounts, this computer's visibility in each, sign out, add another,
-//! manage devices) and Settings. "Status log…" and "Exit" are always there.
+//! open the web client) and Settings. "Status log…" and "Exit" are always there.
 //! Ctrl+Tab and Ctrl+Shift+Tab (and Ctrl+Page Down / Page Up) move between
 //! tabs from anywhere in the window, as in Windows property sheets; the
 //! arrow keys do on the tab control itself. Only the selected tab's
@@ -68,9 +68,10 @@ const ID_VISIBLE: i32 = 114;
 /// What visibility means (read-only text).
 const ID_VISIBLE_HELP: i32 = 115;
 const ID_ADD_ACCOUNT: i32 = 116;
-/// Opens the web client's Manage devices (rename and remove devices).
-const ID_MANAGE: i32 = 117;
+/// Opens the web client (where devices are renamed and removed).
 const ID_OPEN_WEB: i32 = 131;
+/// What the web client is for (read-only text).
+const ID_WEB_HELP: i32 = 117;
 const ID_LOG: i32 = 132;
 const ID_EXIT: i32 = 134;
 const ID_USER: i32 = 141;
@@ -106,8 +107,8 @@ const ACCOUNTS_PAGE: [i32; 8] = [
     ID_VISIBLE_HELP,
     ID_SIGN_OUT,
     ID_ADD_ACCOUNT,
-    ID_MANAGE,
     ID_OPEN_WEB,
+    ID_WEB_HELP,
 ];
 
 /// What the window shows: the sign-in page, or one of the tabs (in the tab
@@ -372,7 +373,7 @@ fn refresh(hwnd: HWND) {
         );
         // "Forgot password" stays enabled (so it can be found with Tab) and
         // explains when the server address is missing.
-        for id in [ID_ACCOUNTS, ID_SIGN_OUT, ID_VISIBLE, ID_MANAGE] {
+        for id in [ID_ACCOUNTS, ID_SIGN_OUT, ID_VISIBLE] {
             enable(hwnd, id, signed_in);
         }
         // The checkbox acts on the selected account and says so when there
@@ -777,7 +778,7 @@ pub(crate) fn run_command(account: &str, c: audionet_node::agent::Command) -> bo
 /// The server address of the first account (or the one typed on the
 /// sign-in page), without a trailing slash.
 fn server_address(hwnd: HWND) -> String {
-    with_state(|s| s.configs.first().map(|c| c.server_url.clone()))
+    with_state(|s| chosen_account(hwnd, s).map(|c| c.server_url))
         .flatten()
         .unwrap_or_else(|| get_text(hwnd, ID_SERVER).trim().to_owned())
         .trim_end_matches('/')
@@ -897,15 +898,6 @@ fn on_command(hwnd: HWND, id: i32) {
                 let c = config.clone();
                 app::remove_async(config, move |r| post(h, WM_APP_SIGNED_OUT, (c, r)));
                 refresh(hwnd);
-            }
-        }
-        ID_MANAGE => {
-            // Renaming and removing devices is in the web client.
-            if open_in_browser(hwnd, &format!("{}/?manage", server_address(hwnd))) {
-                log(
-                    hwnd,
-                    "Opened Manage devices in the web browser: rename or remove your devices there.",
-                );
             }
         }
         ID_OPEN_WEB => {
@@ -1683,22 +1675,22 @@ fn build(hwnd: HWND) {
     control(
         hwnd,
         w!("BUTTON"),
-        "&Manage devices…",
+        "Open &web client",
         button,
         none,
-        ID_MANAGE,
-        (px, py + 272, 180, 30),
+        ID_OPEN_WEB,
+        (px, py + 272, 170, 30),
         scale,
         font,
     );
     control(
         hwnd,
-        w!("BUTTON"),
-        "Open &web client",
-        button,
+        w!("STATIC"),
+        "Rename and remove your devices in the web client, in Manage devices.",
+        st,
         none,
-        ID_OPEN_WEB,
-        (px + 190, py + 272, 170, 30),
+        ID_WEB_HELP,
+        (px, py + 308, pw, 24),
         scale,
         font,
     );

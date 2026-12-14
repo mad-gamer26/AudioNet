@@ -1,10 +1,9 @@
 import SwiftUI
 
-/// Opens the web client's Manage Devices (rename and remove devices). One
-/// button for all accounts; only with accounts on different servers does it
-/// ask which server.
-struct ManageDevicesButton: View {
-    let title: String
+/// Opens the web client (where devices are renamed and removed, among other
+/// things). One button for these accounts; only when they are on different
+/// servers does it ask which server.
+struct OpenWebClientButton: View {
     let accounts: [Account]
     @Environment(\.openURL) private var openURL
 
@@ -12,16 +11,16 @@ struct ManageDevicesButton: View {
         let servers = Self.servers(accounts)
         Group {
             if servers.count > 1 {
-                Menu(title) {
+                Menu("Open Web Client") {
                     ForEach(servers, id: \.self) { s in
                         Button { open(s) } label: { Text(verbatim: URL(string: s)?.host() ?? s) }
                     }
                 }
             } else {
-                Button(title) { if let s = servers.first { open(s) } }
+                Button("Open Web Client") { if let s = servers.first { open(s) } }
             }
         }
-        .accessibilityIdentifier("manageDevices")
+        .accessibilityIdentifier("openWebClient")
     }
 
     /// Each server once, in account order.
@@ -32,6 +31,6 @@ struct ManageDevicesButton: View {
     }
 
     private func open(_ server: String) {
-        if let url = URL(string: server + "/?manage") { openURL(url) }
+        if let url = URL(string: server + "/") { openURL(url) }
     }
 }

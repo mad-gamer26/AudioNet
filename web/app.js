@@ -112,7 +112,7 @@ function takeLinkFromAddress() {
     verify: params.get("verify"), reset: params.get("reset"), forgot: params.has("forgot"),
     // A one-time sign-in link from the server's administrator.
     signin: params.get("signin"),
-    // The apps' "Manage devices": opens that tab once signed in.
+    // The "Manage devices" of apps up to 1.4.0: opens that tab once signed in.
     manage: params.has("manage"),
   };
   if (link.verify || link.reset || link.forgot || link.manage || link.signin) history.replaceState(null, "", location.pathname);

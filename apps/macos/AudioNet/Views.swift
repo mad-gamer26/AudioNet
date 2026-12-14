@@ -269,8 +269,10 @@ struct StreamsTab: View {
             } else {
                 // A standard table, like the Windows app's list: one row per
                 // stream, and one set of controls for the selected one.
-                StreamTable(rows: model.streams.map { [$0.title, $0.state, model.volumeText($0)] },
-                             ids: model.streams.map(\.id), selection: $selection)
+                RowTable(label: "Streams this Mac started", identifier: "streams",
+                         columns: [("Stream", "stream", 300), ("State", "streamState", 140), ("Volume", "streamVolumeText", 150)],
+                         rows: model.streams.map { [$0.title, $0.state, model.volumeText($0)] },
+                         ids: model.streams.map(\.id), selection: $selection)
                 .frame(minHeight: 160)
                 if let row = selected {
                     SelectedStreamControls(row: row)
@@ -291,30 +293,31 @@ struct StreamsTab: View {
     }
 }
 
-/// The streams table: a standard AppKit table (NSTableView) with Stream,
-/// State and Volume columns and one selected row, like the Windows app's
-/// list. Its cells are plain labels, which VoiceOver reads as the row
+/// The streams and accounts tables: a standard AppKit table (NSTableView)
+/// with one selected row, like the Windows app's lists. Its cells are plain labels, which VoiceOver reads as the row
 /// ("Listening to …, connected, 100 percent") and the column headers name.
 /// Rows are updated in place, so the selection and VoiceOver's place stay.
-struct StreamTable: NSViewRepresentable {
+struct RowTable: NSViewRepresentable {
+    let label: String
+    let identifier: String
+    /// Title, the cells' accessibility identifier, width.
+    let columns: [(title: String, id: String, width: CGFloat)]
     let rows: [[String]]
     let ids: [String]
     @Binding var selection: String?
 
-    static let columns = [("Stream", "stream", 300.0), ("State", "streamState", 140.0), ("Volume", "streamVolumeText", 150.0)]
-
     @MainActor final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate {
-        var parent: StreamTable
+        var parent: RowTable
         var rows: [[String]] = []
         var ids: [String] = []
         var updating = false
-        init(_ parent: StreamTable) { self.parent = parent }
+        init(_ parent: RowTable) { self.parent = parent }
 
         func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
 
         func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
             guard let column = tableColumn, let c = tableView.tableColumns.firstIndex(of: column), row < rows.count else { return nil }
-            let id = NSUserInterfaceItemIdentifier(StreamTable.columns[c].1)
+            let id = NSUserInterfaceItemIdentifier(parent.columns[c].id)
             let cell = tableView.makeView(withIdentifier: id, owner: nil) as? NSTableCellView ?? {
                 let v = NSTableCellView()
                 v.identifier = id
@@ -350,7 +353,7 @@ struct StreamTable: NSViewRepresentable {
         table.allowsMultipleSelection = false
         table.allowsEmptySelection = true
         table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
-        for (title, id, width) in Self.columns {
+        for (title, id, width) in columns {
             let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(id))
             column.title = title
             column.width = width
@@ -358,8 +361,8 @@ struct StreamTable: NSViewRepresentable {
         }
         table.dataSource = context.coordinator
         table.delegate = context.coordinator
-        table.setAccessibilityLabel("Streams this Mac started")
-        table.setAccessibilityIdentifier("streams")
+        table.setAccessibilityLabel(label)
+        table.setAccessibilityIdentifier(identifier)
         let scroll = NSScrollView()
         scroll.documentView = table
         scroll.hasVerticalScroller = true
@@ -378,10 +381,10 @@ struct StreamTable: NSViewRepresentable {
             c.ids = ids
             table.reloadData()
         } else if c.rows != rows {
-            // Same streams, new words (state, volume): those rows in place.
+            // Same rows, new words (state, volume): those rows in place.
             let changed = IndexSet(rows.indices.filter { rows[$0] != c.rows[$0] })
             c.rows = rows
-            table.reloadData(forRowIndexes: changed, columnIndexes: IndexSet(integersIn: 0..<Self.columns.count))
+            table.reloadData(forRowIndexes: changed, columnIndexes: IndexSet(integersIn: 0..<columns.count))
         }
         let want = selection.flatMap { ids.firstIndex(of: $0) } ?? -1
         if table.selectedRow != want {
@@ -429,58 +432,65 @@ struct SelectedStreamControls: View {
     }
 }
 
-/// The accounts this Mac is signed in to: its visibility in each, Sign
-/// Out, Add Account, and the web client's Manage Devices.
+/// The accounts this Mac is signed in to, laid out like the Windows app's
+/// Accounts tab: a table, one set of controls for the selected account
+/// (visibility, Sign Out), then Add Account and Open Web Client.
 struct AccountsTab: View {
     @EnvironmentObject var model: AppModel
+    /// The selected account (the first, until another is chosen).
+    @State private var selection: String?
     @State private var addingAccount = false
     /// The account Sign Out was chosen for (asked first).
     @State private var signingOut: Account?
+
+    private var selected: Account? {
+        model.accounts.first { $0.nodeId == selection }
+    }
 
     private var signOutQuestion: String {
         "Sign out of \(signingOut?.accountName ?? "this account")? This Mac is removed from that account. To use it there again, sign in again."
     }
 
+    private func state(_ a: Account) -> String {
+        if model.signingOut.contains(a.nodeId) { return "signing out" }
+        if !model.connectedAccounts.contains(a.nodeId) { return "connecting" }
+        return model.isVisible(a.nodeId) ? "visible" : "not visible"
+    }
+
     var body: some View {
-        Form {
-            ForEach(model.accounts, id: \.nodeId) { a in
-                Section {
-                    // Verbatim: an interpolated string would turn the
-                    // address into a link, drawn in a lower-contrast color.
-                    // The heading names the account; nothing else repeats it.
-                    Text(verbatim: "This Mac's name here: \(a.deviceName)")
-                    Toggle("Visible to My Other Devices", isOn: model.visibility(a.nodeId))
-                        .disabled(model.signingOut.contains(a.nodeId))
-                        // Named on the switch itself: in a grouped form on
-                        // macOS the switch otherwise has no name of its own.
-                        .accessibilityLabel("Visible to My Other Devices")
-                        .accessibilityIdentifier("visible")
-                    Text(model.isVisible(a.nodeId)
-                         ? "Your other devices see this Mac, and can listen to it and send to it."
-                         : "Your other devices cannot see this Mac or reach it. It can still listen to them and send to them.")
-                    HStack {
-                        Spacer()
-                        Button(model.signingOut.contains(a.nodeId) ? "Signing Out…" : "Sign Out…") { signingOut = a }
-                            .disabled(model.signingOut.contains(a.nodeId))
-                            .accessibilityIdentifier("signOut")
-                    }
-                } header: {
-                    // Verbatim: the server address is not a link.
-                    Text(verbatim: a.accountName).font(.headline)
-                        .accessibilityAddTraits(.isHeader)
-                }
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Accounts this Mac is signed in to").font(.headline)
+                .accessibilityAddTraits(.isHeader)
+            RowTable(label: "Accounts this Mac is signed in to", identifier: "accounts",
+                     columns: [("Account", "account", 300), ("This Mac's Name", "accountDeviceName", 160), ("State", "accountState", 130)],
+                     rows: model.accounts.map { [$0.accountName, $0.deviceName, state($0)] },
+                     ids: model.accounts.map(\.nodeId), selection: $selection)
+                .frame(minHeight: 120)
+            if let a = selected {
+                // Says that it acts on the selected account when there are
+                // several, as on Windows.
+                Toggle(model.accounts.count > 1 ? "Visible to My Other Devices in the Selected Account" : "Visible to My Other Devices",
+                       isOn: model.visibility(a.nodeId))
+                    .disabled(model.signingOut.contains(a.nodeId))
+                    .accessibilityIdentifier("visible")
+                Text("Visible: your other devices see this Mac, and can listen to it and send to it. Not visible: it is hidden from them and they cannot reach it, but it can still listen to them and send to them.")
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Sign Out of the Selected Account…") { signingOut = a }
+                    .disabled(model.signingOut.contains(a.nodeId))
+                    .accessibilityIdentifier("signOut")
             }
-            Section {
-                HStack {
-                    Button("Add Account…") { addingAccount = true }
-                        .accessibilityIdentifier("addAccount")
-                    ManageDevicesButton(title: "Manage Devices…", accounts: model.accounts)
-                        .fixedSize()
-                }
-                Text("Rename and remove your devices in Manage Devices, in the web client.")
+            HStack {
+                Button("Add Account…") { addingAccount = true }
+                    .accessibilityIdentifier("addAccount")
+                // The selected account's server.
+                OpenWebClientButton(accounts: selected.map { [$0] } ?? model.accounts)
+                    .fixedSize()
             }
+            Text("Rename and remove your devices in the web client, in Manage devices.")
         }
-        .formStyle(.grouped)
+        .padding(16)
+        .onAppear(perform: keepSelection)
+        .onChange(of: model.accounts.map(\.nodeId)) { keepSelection() }
         .sheet(isPresented: $addingAccount) { SignInView(adding: true) }
         .confirmationDialog(signOutQuestion, isPresented: Binding(
             get: { signingOut != nil }, set: { if !$0 { signingOut = nil } }), titleVisibility: .visible) {
@@ -491,6 +501,11 @@ struct AccountsTab: View {
             .accessibilityIdentifier("confirmSignOut")
             Button("Cancel", role: .cancel) { signingOut = nil }
         }
+    }
+
+    /// An account is always selected: the chosen one, or else the first.
+    private func keepSelection() {
+        if selected == nil { selection = model.accounts.first?.nodeId }
     }
 }
 

@@ -53,13 +53,13 @@ final class AccessibilityTests: XCTestCase {
                 print("dynamic type finding with no element overruled: \(issue.compactDescription)")
                 return true
             }
-            // The Accounts tab's Manage Devices and Sign Out, and the stream
+            // The Accounts tab's Open Web Client and Sign Out, and the stream
             // sheet's Stop (built like Sign Out) and Done: standard Form
             // buttons, which the audit reports like the lowest text; the
-            // signed-in test measures Manage Devices and Sign Out growing at
+            // signed-in test measures Open Web Client and Sign Out growing at
             // an accessibility size (and fails if they do not).
             if issue.auditType == .dynamicType, let e = issue.element,
-               ["manageDevices", "signOut", "stopStream", "closeStream"].contains(e.identifier) {
+               ["openWebClient", "signOut", "stopStream", "closeStream"].contains(e.identifier) {
                 print("dynamic type finding on '\(e.identifier)' overruled (measured in testSignedInScreenPassesAccessibilityAudit)")
                 return true
             }
@@ -310,7 +310,7 @@ final class AccessibilityTests: XCTestCase {
         if !secondHeading.exists { print("ACCOUNTS TAB: \(app.windows.firstMatch.debugDescription)") }
         XCTAssertTrue(secondHeading.exists, "the second account's heading names it")
         XCTAssertEqual(toggle.value as? String, "1", "a new account starts visible")
-        XCTAssertTrue(app.buttons.matching(identifier: "manageDevices").firstMatch.exists, "no Manage Devices")
+        XCTAssertTrue(app.buttons.matching(identifier: "openWebClient").firstMatch.exists, "no Open Web Client")
         // Audited below, with one account: with two, the list runs under
         // the translucent tab bar, and the audit measures the text there
         // through the bar's blur (a finding with no element).
@@ -364,7 +364,7 @@ final class AccessibilityTests: XCTestCase {
         func buttonHeights(_ app: XCUIApplication) -> [String: CGFloat] {
             showTab(app, "Accounts")
             var h: [String: CGFloat] = [:]
-            for id in ["signOut", "manageDevices"] {
+            for id in ["signOut", "openWebClient"] {
                 let b = app.buttons[id]
                 for _ in 0..<4 where !(b.exists && b.isHittable) { app.swipeUp(velocity: .slow) }
                 h[id] = b.exists ? b.frame.height : 0
@@ -378,7 +378,7 @@ final class AccessibilityTests: XCTestCase {
         large.launch()
         XCTAssertTrue(large.tabBars.buttons["Accounts"].waitForExistence(timeout: 15))
         let grown = buttonHeights(large)
-        for id in ["signOut", "manageDevices"] {
+        for id in ["signOut", "openWebClient"] {
             XCTAssertGreaterThan(grown[id] ?? 0, (standard[id] ?? 0) * 1.3,
                                  "\(id) did not grow with Dynamic Type (\(standard[id] ?? 0) -> \(grown[id] ?? 0) points)")
         }

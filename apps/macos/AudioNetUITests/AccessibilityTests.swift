@@ -375,8 +375,8 @@ final class AccessibilityTests: XCTestCase {
                       "the \(name) tab was not chosen", file: file, line: line)
     }
 
-    /// Signed in to two accounts, visible in both at once (a switch per
-    /// account, on the Accounts tab); the tabs from the keyboard; choose a
+    /// Signed in to two accounts, visible in both at once (the
+    /// Accounts tab: a table, and a switch for the selected account); the tabs from the keyboard; choose a
     /// device on Devices, listen (to a silent source, on a silent output
     /// when there is one), the stream on Streams (volume, mute, audit,
     /// stop); hide this Mac in one account; sign out of the second account
@@ -399,7 +399,7 @@ final class AccessibilityTests: XCTestCase {
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'No other devices' OR value BEGINSWITH 'No other devices'")).firstMatch.exists,
                        "says no devices while another account has some")
         XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "visible").firstMatch.exists,
-                       "the Accounts tab's switches show on the Devices tab")
+                       "the Accounts tab's switch shows on the Devices tab")
         try audit(app)
 
         // Each device is a collapsed disclosure; expand the test source.
@@ -489,45 +489,41 @@ final class AccessibilityTests: XCTestCase {
             return
         }
 
-        // Accounts: a visibility switch per account, on (new accounts start
+        // Accounts: a table with a row per account, and one visibility
+        // switch for the selected one (the first), on (new accounts start
         // visible). Hiding in the first account: the status follows.
         showTab(app, 3, "Accounts")
+        let accounts = app.tables["accounts"]
+        XCTAssertTrue(accounts.waitForExistence(timeout: 10), "no accounts table")
+        XCTAssertEqual(accounts.tableRows.count, 2, "one row per account")
         // A checkbox or a switch, depending on the macOS version.
         let switches = app.descendants(matching: .any).matching(identifier: "visible")
         XCTAssertTrue(switches.firstMatch.waitForExistence(timeout: 10), "no visibility switch on Accounts")
-        XCTAssertEqual(switches.count, 2, "one visibility switch per account")
+        XCTAssertEqual(switches.count, 1, "one visibility switch, for the selected account")
         let toggle = switches.firstMatch
-        // Named plainly: the account's heading says which account, and
-        // nothing under it repeats the account name.
-        XCTAssertEqual(toggle.label, "Visible to My Other Devices", "switch named \(toggle.label)")
-        let repeating = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS ' on ' AND label BEGINSWITH 'Visible' OR label BEGINSWITH 'Sign Out of' OR label BEGINSWITH 'Manage Devices in'"))
-        XCTAssertEqual(repeating.count, 0, "controls repeat the account: \(repeating.allElementsBoundByIndex.map(\.label))")
-        let secondHeading = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'uitest-' OR value BEGINSWITH 'uitest-'")).firstMatch
-        if !secondHeading.exists { print("ACCOUNTS TAB: \(app.windows.firstMatch.debugDescription)") }
-        XCTAssertTrue(secondHeading.exists, "the second account's heading names it")
+        XCTAssertEqual(toggle.label, "Visible to My Other Devices in the Selected Account", "switch named \(toggle.label)")
         func on(_ e: XCUIElement) -> Int? { (e.value as? Int) ?? (e.value as? String).flatMap { Int($0) } }
         XCTAssertEqual(on(toggle), 1, "a new account starts visible")
-        XCTAssertTrue(app.buttons["manageDevices"].exists, "no Manage Devices")
+        XCTAssertTrue(app.buttons["openWebClient"].exists, "no Open Web Client")
         try audit(app)
         toggle.click()
         XCTAssertTrue(waitUntil(10) { on(toggle) == 0 }, "visibility did not turn off (\(toggle.value ?? "no value"))")
         waitForStatus(app, window: "Visible in 1 of 2 accounts", menu: "This Mac is visible to your other devices")
         dumpStatus(app, "hidden in one")
 
-        // Two accounts (the second a temporary one): each with its own Sign
-        // Out; signing out of the second leaves the first.
-        let signOuts = app.buttons.matching(identifier: "signOut")
-        XCTAssertEqual(signOuts.count, 2, "accounts listed: \(signOuts.count)")
+        // Two accounts (the second a temporary one): select the second and
+        // sign out of it, which leaves the first.
         XCTAssertTrue(app.buttons["addAccount"].exists, "no Add Account")
-        let second = signOuts.element(boundBy: 1)
-        XCTAssertTrue(second.label.hasPrefix("Sign Out"), "second account: \(second.label)")
-        scrollIntoView(app, second)
-        second.click()
+        accounts.tableRows.element(boundBy: 1).click()
+        XCTAssertTrue(waitUntil(5) { on(toggle) == 1 }, "the switch does not follow the selected account")
+        let signOut = app.buttons["signOut"]
+        XCTAssertEqual(signOut.label, "Sign Out of the Selected Account…")
+        signOut.click()
         // Asked first; then this Mac is removed from that account.
         let confirm = app.buttons["confirmSignOut"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 5), "signing out did not ask first")
         confirm.click()
-        XCTAssertTrue(waitUntil(20) { signOuts.count == 1 }, "still \(signOuts.count) accounts")
+        XCTAssertTrue(waitUntil(20) { accounts.tableRows.count == 1 }, "still \(accounts.tableRows.count) accounts")
         try audit(app)
 
         // The choice is kept across restarts: the account left is hidden
