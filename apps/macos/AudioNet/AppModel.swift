@@ -704,6 +704,108 @@ final class AppModel: ObservableObject {
             objectWillChange.send()
         }
     }
+
+    // MARK: Virtual microphone (macOS driver)
+
+    /// Whether the AudioNet virtual-microphone driver is installed. When it
+    /// is, "AudioNet microphone" appears as a place to play a stream, and
+    /// other apps can pick "AudioNet" as a microphone.
+    @Published var micDriverInstalled = AppModel.isMicDriverInstalled()
+    /// An install or uninstall is running (waiting on the admin prompt).
+    @Published var micDriverBusy = false
+    /// The result of the last install or uninstall, for the status line.
+    @Published var micDriverStatus = ""
+    /// Whether the one-time offer to install the microphone has been shown.
+    @AppStorage("micDriverReminderShown", store: AccountStore.settings)
+    var micDriverReminderShown = false
+
+    static let micDriverPath = "/Library/Audio/Plug-Ins/HAL/AudioNet.driver"
+
+    static func isMicDriverInstalled() -> Bool {
+        FileManager.default.fileExists(atPath: micDriverPath)
+    }
+
+    /// Re-reads whether the driver is installed (Settings calls this when it
+    /// opens, so a change made elsewhere shows).
+    func refreshMicDriver() {
+        micDriverInstalled = AppModel.isMicDriverInstalled()
+    }
+
+    /// Installs the bundled driver into the system (one administrator
+    /// password prompt) and restarts Core Audio. Audio briefly stops while
+    /// Core Audio restarts.
+    func installMicDriver() {
+        guard let src = Bundle.main.resourceURL?
+            .appendingPathComponent("AudioNet.driver").path,
+            FileManager.default.fileExists(atPath: src) else {
+            micDriverStatus = "The microphone driver is missing from this copy of AudioNet."
+            announce(micDriverStatus)
+            return
+        }
+        runMicDriver(
+            "mkdir -p /Library/Audio/Plug-Ins/HAL"
+                + " && rm -rf /Library/Audio/Plug-Ins/HAL/AudioNet.driver"
+                + " && cp -R '\(src)' /Library/Audio/Plug-Ins/HAL/"
+                + " && chown -R root:wheel /Library/Audio/Plug-Ins/HAL/AudioNet.driver"
+                + " && (killall coreaudiod || true)",
+            success: "The AudioNet microphone is installed. Other apps can now choose "
+                + "\"AudioNet\" as a microphone.",
+            failure: "Could not install the AudioNet microphone")
+    }
+
+    /// Removes the driver and restarts Core Audio.
+    func uninstallMicDriver() {
+        runMicDriver(
+            "rm -rf /Library/Audio/Plug-Ins/HAL/AudioNet.driver && (killall coreaudiod || true)",
+            success: "The AudioNet microphone is removed.",
+            failure: "Could not remove the AudioNet microphone")
+    }
+
+    private func runMicDriver(_ shell: String, success: String, failure: String) {
+        micDriverBusy = true
+        micDriverStatus = ""
+        Task.detached {
+            let error = AppModel.runAdmin(shell)
+            await MainActor.run {
+                self.micDriverBusy = false
+                self.refreshMicDriver()
+                if let error {
+                    self.micDriverStatus = error == "Cancelled."
+                        ? "\(failure): cancelled." : "\(failure): \(error)"
+                } else {
+                    self.micDriverStatus = success
+                }
+                self.announce(self.micDriverStatus)
+            }
+        }
+    }
+
+    /// Runs a shell command as administrator, with one native password
+    /// prompt. Returns an error in words, or nil on success.
+    nonisolated static func runAdmin(_ shell: String) -> String? {
+        let source = "do shell script \"\(shell)\" with administrator privileges"
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+        task.arguments = ["-e", source]
+        let errPipe = Pipe()
+        task.standardError = errPipe
+        do {
+            try task.run()
+        } catch {
+            return error.localizedDescription
+        }
+        task.waitUntilExit()
+        if task.terminationStatus != 0 {
+            let data = errPipe.fileHandleForReading.readDataToEndOfFile()
+            let msg = (String(data: data, encoding: .utf8) ?? "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if msg.contains("-128") || msg.lowercased().contains("cancel") {
+                return "Cancelled."
+            }
+            return msg.isEmpty ? "Authorization failed." : msg
+        }
+        return nil
+    }
 }
 
 /// An error in words.

@@ -30,4 +30,22 @@ cargo run --release -q -p audionet-ffi --features bindgen --bin uniffi-bindgen -
     generate --library "$lib" --language swift --out-dir "$out"
 # Xcode imports the C part as a module named after the modulemap.
 mv -f "$out/audionet_ffiFFI.modulemap" "$out/module.modulemap"
-echo "Engine and Swift bindings in $out"
+
+# Build the virtual-microphone driver and place it beside the bindings; a
+# build phase copies it into the app bundle (project.yml), where Settings
+# installs it from. Sign it with the same Developer ID as the app when one
+# is present (needed for other Macs to load it); ad-hoc otherwise, which is
+# fine for a local build on this Mac.
+driver_universal=""
+[ "${1:-}" = "--universal" ] && driver_universal="--universal"
+driver_id=$(security find-identity -v -p codesigning 2>/dev/null \
+    | sed -n 's/.*"\(Developer ID Application: .*\)"/\1/p' | head -1)
+if [ -n "$driver_id" ]; then
+    sh "$root/apps/macos-driver/build.sh" $driver_universal --sign "$driver_id"
+else
+    sh "$root/apps/macos-driver/build.sh" $driver_universal
+fi
+rm -rf "$out/AudioNet.driver"
+cp -R "$root/apps/macos-driver/build/AudioNet.driver" "$out/AudioNet.driver"
+
+echo "Engine, Swift bindings and the microphone driver in $out"

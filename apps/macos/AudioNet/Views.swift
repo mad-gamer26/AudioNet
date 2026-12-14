@@ -145,6 +145,7 @@ struct SignInView: View {
 /// on the Mac.
 struct MainView: View {
     @EnvironmentObject var model: AppModel
+    @State private var showMicReminder = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -173,6 +174,24 @@ struct MainView: View {
                 StatusLogButton()
             }
             .padding(12)
+        }
+        .onAppear {
+            if !model.micDriverReminderShown && !model.micDriverInstalled {
+                showMicReminder = true
+            }
+        }
+        .alert("Use AudioNet as a microphone?", isPresented: $showMicReminder) {
+            Button("Install Now") {
+                model.micDriverReminderShown = true
+                model.installMicDriver()
+            }
+            Button("Later", role: .cancel) { model.micDriverReminderShown = true }
+        } message: {
+            Text("AudioNet can install a microphone that other apps on this Mac — calls, "
+                + "recording apps — can use. You then choose \"AudioNet microphone\" as where "
+                + "to play a stream, and it reaches that microphone. You can install or remove "
+                + "it any time in Settings. Installing asks for your administrator password "
+                + "and briefly restarts the sound system.")
         }
     }
 
@@ -710,6 +729,31 @@ struct SettingsView: View {
             Toggle("Show measurements under streams and in the status log (for troubleshooting)",
                    isOn: $model.showMeasurements)
                 .accessibilityIdentifier("showMeasurements")
+            Section("AudioNet Microphone") {
+                Text("Install the AudioNet microphone so other apps on this Mac — calls, "
+                    + "recording apps — can use AudioNet as a microphone. Choose \"AudioNet "
+                    + "microphone\" as where to play a stream and it reaches that microphone. "
+                    + "It is silent unless AudioNet is running and playing to it. Installing "
+                    + "and removing ask for your administrator password and briefly restart "
+                    + "the sound system.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                LabeledContent("Microphone", value: model.micDriverInstalled ? "Installed" : "Not installed")
+                if model.micDriverInstalled {
+                    Button("Remove the AudioNet Microphone…") { model.uninstallMicDriver() }
+                        .disabled(model.micDriverBusy)
+                        .accessibilityIdentifier("uninstallMicDriver")
+                } else {
+                    Button("Install the AudioNet Microphone…") { model.installMicDriver() }
+                        .disabled(model.micDriverBusy)
+                        .accessibilityIdentifier("installMicDriver")
+                }
+                if model.micDriverBusy {
+                    Text("Working…").font(.callout).foregroundStyle(.secondary)
+                } else if !model.micDriverStatus.isEmpty {
+                    Text(model.micDriverStatus).font(.callout).foregroundStyle(.secondary)
+                }
+            }
             Section {
                 Toggle("Keep AudioNet up to date automatically", isOn: $updater.automatic)
                     .disabled(!updater.configured)
@@ -724,6 +768,7 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
         .frame(width: 520)
+        .onAppear { model.refreshMicDriver() }
     }
 }
 
