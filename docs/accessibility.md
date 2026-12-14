@@ -71,9 +71,10 @@ Visibility is chosen per account (see *Visibility*).
   per account ("Devices in mad-gamer26 on audionet.example.com (3
   devices)", open by default) holding its devices.
 * Mac, iPhone and Android, Accounts tab: a section per account with its
-  visibility switch, Manage Devices and Sign Out (named "Sign Out of
-  mad-gamer26 on ..."), then Add Account (on the Mac a sheet; Escape
-  cancels).
+  visibility switch and Sign Out (named "Sign Out of mad-gamer26 on
+  ..."), then, once for all accounts, Add Account (on the Mac a sheet;
+  Escape cancels) and Manage Devices (with accounts on different servers
+  it asks which server).
 * With several accounts, the devices come in one section per account,
   headed "Devices in mad-gamer26 on audionet.example.com".
 * Renaming and removing devices is in the web client's Manage devices,

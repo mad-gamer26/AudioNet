@@ -364,7 +364,7 @@ final class AccessibilityTests: XCTestCase {
         func buttonHeights(_ app: XCUIApplication) -> [String: CGFloat] {
             showTab(app, "Accounts")
             var h: [String: CGFloat] = [:]
-            for id in ["manageDevices", "signOut"] {
+            for id in ["signOut", "manageDevices"] {
                 let b = app.buttons[id]
                 for _ in 0..<4 where !(b.exists && b.isHittable) { app.swipeUp(velocity: .slow) }
                 h[id] = b.exists ? b.frame.height : 0
@@ -378,7 +378,7 @@ final class AccessibilityTests: XCTestCase {
         large.launch()
         XCTAssertTrue(large.tabBars.buttons["Accounts"].waitForExistence(timeout: 15))
         let grown = buttonHeights(large)
-        for id in ["manageDevices", "signOut"] {
+        for id in ["signOut", "manageDevices"] {
             XCTAssertGreaterThan(grown[id] ?? 0, (standard[id] ?? 0) * 1.3,
                                  "\(id) did not grow with Dynamic Type (\(standard[id] ?? 0) -> \(grown[id] ?? 0) points)")
         }

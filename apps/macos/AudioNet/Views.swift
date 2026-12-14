@@ -433,7 +433,6 @@ struct SelectedStreamControls: View {
 /// Out, Add Account, and the web client's Manage Devices.
 struct AccountsTab: View {
     @EnvironmentObject var model: AppModel
-    @Environment(\.openURL) private var openURL
     @State private var addingAccount = false
     /// The account Sign Out was chosen for (asked first).
     @State private var signingOut: Account?
@@ -460,12 +459,6 @@ struct AccountsTab: View {
                          ? "Your other devices see this Mac, and can listen to it and send to it."
                          : "Your other devices cannot see this Mac or reach it. It can still listen to them and send to them.")
                     HStack {
-                        Button("Manage Devices…") {
-                            if let url = URL(string: a.serverUrl.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/?manage") {
-                                openURL(url)
-                            }
-                        }
-                        .accessibilityIdentifier("manageDevices")
                         Spacer()
                         Button(model.signingOut.contains(a.nodeId) ? "Signing Out…" : "Sign Out…") { signingOut = a }
                             .disabled(model.signingOut.contains(a.nodeId))
@@ -478,9 +471,13 @@ struct AccountsTab: View {
                 }
             }
             Section {
-                Button("Add Account…") { addingAccount = true }
-                    .accessibilityIdentifier("addAccount")
-                Text("Renaming and removing your devices is in Manage Devices, in the web client.")
+                HStack {
+                    Button("Add Account…") { addingAccount = true }
+                        .accessibilityIdentifier("addAccount")
+                    ManageDevicesButton(title: "Manage Devices…", accounts: model.accounts)
+                        .fixedSize()
+                }
+                Text("Rename and remove your devices in Manage Devices, in the web client.")
             }
         }
         .formStyle(.grouped)

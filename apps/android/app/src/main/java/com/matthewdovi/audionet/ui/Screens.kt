@@ -411,6 +411,11 @@ fun StreamSheet(model: AppModel, row: StreamRow, close: () -> Unit) {
 fun AccountsScreen(model: AppModel, modifier: Modifier, addAccount: () -> Unit) {
     val context = LocalContext.current
     var signingOut by remember { mutableStateOf<Account?>(null) }
+    // Manage Devices is one button for all accounts; only with accounts on
+    // different servers does it ask which server.
+    val servers = model.accounts.map { it.serverUrl.trimEnd('/') }.distinctBy { it.lowercase() }
+    var choosingServer by remember { mutableStateOf(false) }
+    fun manage(server: String) = context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("$server/?manage")))
     LazyColumn(modifier.padding(horizontal = 16.dp)) {
         for (a in model.accounts.toList()) {
             item(key = a.nodeId) {
@@ -425,10 +430,6 @@ fun AccountsScreen(model: AppModel, modifier: Modifier, addAccount: () -> Unit) 
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedButton(
-                        onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(a.serverUrl.trimEnd('/') + "/?manage"))) },
-                        modifier = Modifier.semantics { contentDescription = if (model.accounts.size > 1) "Manage Devices in ${a.accountName}" else "Manage Devices" },
-                    ) { Text("Manage Devices") }
-                    OutlinedButton(
                         onClick = { signingOut = a },
                         enabled = !model.signingOut.contains(a.nodeId),
                         modifier = Modifier.semantics { contentDescription = "Sign Out of ${a.accountName}" },
@@ -439,10 +440,24 @@ fun AccountsScreen(model: AppModel, modifier: Modifier, addAccount: () -> Unit) 
         item {
             Column(Modifier.padding(top = 20.dp)) {
                 OutlinedButton(onClick = addAccount) { Text("Add Account") }
-                Text("Renaming and removing your devices is in Manage Devices, in the web client.", modifier = Modifier.padding(top = 8.dp))
+                OutlinedButton(onClick = { if (servers.size > 1) choosingServer = true else servers.firstOrNull()?.let(::manage) }) { Text("Manage Devices") }
+                Text("Rename and remove your devices in Manage Devices, in the web client.", modifier = Modifier.padding(top = 8.dp))
             }
         }
         item { Spacer(Modifier.heightIn(min = 32.dp)) }
+    }
+    if (choosingServer) {
+        AlertDialog(
+            onDismissRequest = { choosingServer = false },
+            title = { Text("Manage Devices on Which Server?") },
+            text = {
+                Column {
+                    for (s in servers) TextButton(onClick = { choosingServer = false; manage(s) }) { Text(Uri.parse(s).host ?: s) }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { choosingServer = false }) { Text("Cancel") } },
+        )
     }
     signingOut?.let { a ->
         AlertDialog(

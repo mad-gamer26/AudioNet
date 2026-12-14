@@ -379,10 +379,9 @@ struct StreamSheet: View {
 }
 
 /// The accounts this iPhone is signed in to: its visibility in each, Sign
-/// Out, Manage Devices (in the web client), Add Account.
+/// Out; then, once for all, Add Account and the web client's Manage Devices.
 struct AccountsScreen: View {
     @EnvironmentObject var model: AppModel
-    @Environment(\.openURL) private var openURL
     /// The account Sign Out was chosen for (asked first).
     @State private var signingOut: Account?
 
@@ -398,12 +397,6 @@ struct AccountsScreen: View {
                     Text(model.isVisible(a.nodeId)
                          ? "Your other devices see this iPhone, and can listen to it and send to it."
                          : "Your other devices cannot see this iPhone or reach it. It can still listen to them and send to them.")
-                    Button("Manage Devices") {
-                        if let url = URL(string: a.serverUrl.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/?manage") {
-                            openURL(url)
-                        }
-                    }
-                    .accessibilityIdentifier("manageDevices")
                     Button(role: .destructive) { signingOut = a } label: {
                         Text(model.signingOut.contains(a.nodeId) ? "Signing Out…" : "Sign Out")
                             .foregroundStyle(accessibleDestructive)
@@ -417,7 +410,8 @@ struct AccountsScreen: View {
             Section {
                 NavigationLink("Add Account") { SignInView(adding: true) }
                     .accessibilityIdentifier("addAccount")
-                Text("Renaming and removing your devices is in Manage Devices, in the web client.")
+                ManageDevicesButton(title: "Manage Devices", accounts: model.accounts)
+                Text("Rename and remove your devices in Manage Devices, in the web client.")
             }
         }
         .headerProminence(.increased)
