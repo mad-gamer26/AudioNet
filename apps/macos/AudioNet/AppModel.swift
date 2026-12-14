@@ -428,7 +428,7 @@ final class AppModel: ObservableObject {
     /// The connection to a device's account, or nil (and says why).
     private func client(for d: Device) -> (account: String, client: Client)? {
         guard let account = account(of: d) else {
-            announce("\(d.name) is no longer listed in your accounts.")
+            announce("\(d.name) is no longer visible.")
             return nil
         }
         guard let c = clients[account] else {
@@ -636,7 +636,7 @@ final class AppModel: ObservableObject {
         case .status(let text):
             note(text)
         case .devices(let list):
-            devicesByAccount[account] = list
+            devicesByAccount[account] = list.sortedByName()
             devicesLoaded.insert(account)
             list.forEach(fillChoices)
             expanded.formIntersection(devices.map(\.nodeId))
@@ -648,7 +648,7 @@ final class AppModel: ObservableObject {
                 list.append(device)
                 note("\(device.name) is now visible.")  // logged: these come in bursts too
             }
-            devicesByAccount[account] = list
+            devicesByAccount[account] = list.sortedByName()
             fillChoices(device)
         case .deviceGone(let nodeId):
             var list = devicesByAccount[account] ?? []

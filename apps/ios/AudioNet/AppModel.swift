@@ -315,6 +315,7 @@ final class AppModel: ObservableObject {
         generations[id, default: 0] += 1
         connectedAccounts.remove(id)
         devicesByAccount[id] = nil
+        visibilityNews.forget(id)
         devicesLoaded.remove(id)
         let ended = streams.filter { $0.account == id }
         streams.removeAll { $0.account == id }
@@ -380,7 +381,7 @@ final class AppModel: ObservableObject {
     /// The connection to a device's account, or nil (and says why).
     private func client(for d: Device) -> (account: String, client: Client)? {
         guard let account = account(of: d) else {
-            announce("\(d.name) is no longer listed in your accounts.")
+            announce("\(d.name) is no longer visible.")
             return nil
         }
         guard let c = clients[account] else {
@@ -416,7 +417,10 @@ final class AppModel: ObservableObject {
 
     /// Whose sound settings a device's screen shows.
     func soundTarget(_ d: Device) -> SoundSettingsTarget? {
-        client(for: d).map { SoundSettingsTarget(account: $0.account, nodeId: d.nodeId) }
+        // Asked while the screen is drawn, so it must never announce: that
+        // writes to the log, which redraws the screen, which asks again.
+        guard let account = account(of: d), clients[account] != nil else { return nil }
+        return SoundSettingsTarget(account: account, nodeId: d.nodeId)
     }
 
     /// The device as listed now (`nil` once it is gone).
@@ -558,6 +562,35 @@ final class AppModel: ObservableObject {
         }
     }
 
+    // MARK: Devices becoming visible or no longer visible
+
+    private var visibilityNews = VisibilityNews()
+    private var visibilityTask: Task<Void, Never>?
+    /// When the pending changes count as settled.
+    private var visibilitySettled = Date.distantPast
+
+    private func names(_ list: [Device]) -> [String: String] {
+        Dictionary(list.map { ($0.nodeId, $0.name) }, uniquingKeysWith: { a, _ in a })
+    }
+
+    /// Says what changed once nothing has changed for `settle` seconds, in
+    /// one announcement: changes come in bursts, and a burst of
+    /// announcements can make VoiceOver stop speaking. (Each change is
+    /// already in the log.)
+    private func visibilityChanged(settle: TimeInterval) {
+        visibilitySettled = max(visibilitySettled, Date().addingTimeInterval(settle))
+        visibilityTask?.cancel()
+        let wait = visibilitySettled.timeIntervalSinceNow
+        visibilityTask = Task {
+            try? await Task.sleep(for: .seconds(wait))
+            guard !Task.isCancelled else { return }
+            let news = visibilityNews.settle(devicesByAccount.mapValues(names))
+            if !news.isEmpty {
+                AccessibilityNotification.Announcement(news.joined(separator: " ")).post()
+            }
+        }
+    }
+
     // MARK: Engine events
 
     /// The account's name for messages ("mad-gamer26 on audionet.example.com").
@@ -583,8 +616,15 @@ final class AppModel: ObservableObject {
         case .status(let text):
             note(text)
         case .devices(let list):
-            devicesByAccount[account] = list
+            devicesByAccount[account] = list.sortedByName()
             devicesLoaded.insert(account)
+            if visibilityNews.follows(account) {
+                // Connected again. After a server restart the other devices
+                // come back over the next seconds: give them time.
+                visibilityChanged(settle: 10)
+            } else {
+                visibilityNews.begin(account, devices: names(list))
+            }
             list.forEach(fillChoices)
             expanded.formIntersection(devices.map(\.nodeId))
         case .deviceChanged(let device):
@@ -593,9 +633,10 @@ final class AppModel: ObservableObject {
                 list[i] = device
             } else {
                 list.append(device)
-                note("\(device.name) is now visible.")  // logged: these come in bursts too
+                note("\(device.name) is now visible.")
+                visibilityChanged(settle: 2)
             }
-            devicesByAccount[account] = list
+            devicesByAccount[account] = list.sortedByName()
             fillChoices(device)
         case .deviceGone(let nodeId):
             var list = devicesByAccount[account] ?? []
@@ -604,6 +645,7 @@ final class AppModel: ObservableObject {
                 devicesByAccount[account] = list
                 expanded.remove(nodeId)
                 note("\(gone.name) is no longer visible.")
+                visibilityChanged(settle: 2)
             }
         case .stream(let id, let state, let detail):
             guard let i = streams.firstIndex(where: { $0.id == id }) else { return }

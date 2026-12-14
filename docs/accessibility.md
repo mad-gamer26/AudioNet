@@ -91,7 +91,9 @@ cannot be reached, but it still sees the account's visible devices,
 listens to them and sends to them. Device lists carry no state words:
 every device listed is visible. A device becoming visible ("Studio PC is
 now visible.") or no longer being visible ("Studio PC is no longer
-visible.") is announced once.
+visible.") is written to the log; the iPhone app also announces it, once,
+when the change has lasted a couple of seconds. Device lists are in
+alphabetical order, also when a device appears.
 
 * Windows: the Accounts tab's "Visible to my other devices" checkbox acts
   on the selected account ("... in the selected account" when there are

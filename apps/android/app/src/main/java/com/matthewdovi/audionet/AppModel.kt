@@ -392,7 +392,7 @@ class AppModel(private val context: Context) {
     }
 
     private fun connection(d: Device): Pair<String, Client>? {
-        val account = accountOf(d) ?: run { announce("${d.name} is no longer listed in your accounts."); return null }
+        val account = accountOf(d) ?: run { announce("${d.name} is no longer visible."); return null }
         val client = clients[account] ?: run { announce("Not connected to ${name(account)} yet. Try again in a moment."); return null }
         return account to client
     }
@@ -519,7 +519,7 @@ class AppModel(private val context: Context) {
             }
             is Event.Status -> note(event.text)
             is Event.Devices -> {
-                devicesByAccount[account] = event.devices
+                devicesByAccount[account] = event.devices.sortedWith(byName)
                 if (!devicesLoaded.contains(account)) devicesLoaded.add(account)
                 event.devices.forEach { fillChoices(it) }
                 expanded.retainAll(devices.map { it.nodeId }.toSet())
@@ -533,7 +533,7 @@ class AppModel(private val context: Context) {
                     list.add(event.device)
                     note("${event.device.name} is now visible.")
                 }
-                devicesByAccount[account] = list
+                devicesByAccount[account] = list.sortedWith(byName)
                 fillChoices(event.device)
             }
             is Event.DeviceGone -> {
@@ -600,6 +600,9 @@ class AppModel(private val context: Context) {
             }
     }
 }
+
+/** Alphabetical, whatever the case, as every device list is shown (two devices with one name keep a fixed order). */
+private val byName = compareBy<Device, String>(String.CASE_INSENSITIVE_ORDER) { it.name }.thenBy { it.nodeId }
 
 /** An error in words. */
 fun describe(e: Throwable): String = when (e) {

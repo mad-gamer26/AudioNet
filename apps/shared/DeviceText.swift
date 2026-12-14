@@ -29,3 +29,14 @@ func sourceLabel(_ s: Source) -> String {
 func outputLabel(_ o: Output) -> String {
     o.isDefault ? "\(o.name) (default)" : o.name
 }
+
+extension [Device] {
+    /// In alphabetical order, whatever the case, as every device list is
+    /// shown (two devices with one name keep a fixed order).
+    func sortedByName() -> [Device] {
+        sorted {
+            let order = $0.name.localizedCaseInsensitiveCompare($1.name)
+            return order == .orderedSame ? $0.nodeId < $1.nodeId : order == .orderedAscending
+        }
+    }
+}
