@@ -24,6 +24,8 @@ pub mod coreaudio_virtmic;
 #[cfg(not(windows))]
 pub mod cpal_audio;
 pub mod mdns;
+#[cfg(target_os = "macos")]
+pub mod mic_monitor;
 #[cfg(target_os = "linux")]
 pub mod pulse_settings;
 pub mod relay;

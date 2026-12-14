@@ -489,6 +489,25 @@ pub fn local_audio() -> Result<LocalAudio, AudioNetError> {
     })
 }
 
+/// Starts feeding one of this Mac's microphones — `source_id`, an `input:` id
+/// from [`local_audio`] — into the AudioNet virtual microphone, so a call or
+/// recording app that picked "AudioNet" hears it alongside any stream playing
+/// into it. Replaces any microphone already being fed. macOS only; the
+/// virtual microphone must be installed.
+#[cfg(target_os = "macos")]
+#[uniffi::export]
+pub fn start_mic_to_virtmic(source_id: String) -> Result<(), AudioNetError> {
+    audionet_node::mic_monitor::start(&source_id)?;
+    Ok(())
+}
+
+/// Stops feeding a microphone into the virtual microphone. macOS only.
+#[cfg(target_os = "macos")]
+#[uniffi::export]
+pub fn stop_mic_to_virtmic() {
+    audionet_node::mic_monitor::stop();
+}
+
 /// The engine's version, e.g. "0.4.0".
 #[uniffi::export]
 pub fn engine_version() -> String {

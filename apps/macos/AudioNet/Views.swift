@@ -715,8 +715,8 @@ struct SettingsView: View {
                 .accessibilityIdentifier("showMeasurements")
             Section("AudioNet Microphone") {
                 Text("Install the AudioNet microphone so other apps on this Mac — calls, "
-                    + "recording apps — can use AudioNet as a microphone. Choose \"AudioNet "
-                    + "microphone\" as where to play a stream and it reaches that microphone. "
+                    + "recording apps — can use AudioNet as a microphone. Choose \"AudioNet\" "
+                    + "as where to play a stream and it reaches that microphone. "
                     + "It is silent unless AudioNet is running and playing to it. Installing "
                     + "and removing ask for your administrator password and briefly restart "
                     + "the sound system.")
@@ -737,6 +737,32 @@ struct SettingsView: View {
                 } else if !model.micDriverStatus.isEmpty {
                     Text(model.micDriverStatus).font(.callout).foregroundStyle(.secondary)
                 }
+                if model.micDriverInstalled {
+                    Divider()
+                    Text("Send one of this Mac's microphones into AudioNet, so on a call "
+                        + "that uses AudioNet you can be heard while also streaming something "
+                        + "into it. It stops when you turn it off or quit AudioNet.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                    Picker("Microphone to send", selection: $model.micMonitorSource) {
+                        ForEach(model.inputMics, id: \.id) { mic in
+                            Text(mic.name).tag(mic.id)
+                        }
+                    }
+                    .accessibilityIdentifier("micMonitorSource")
+                    .disabled(model.micMonitorRunning || model.inputMics.isEmpty)
+                    if model.micMonitorRunning {
+                        Button("Stop Sending to AudioNet") { model.stopMicMonitor() }
+                            .accessibilityIdentifier("stopMicMonitor")
+                    } else {
+                        Button("Send to AudioNet") { model.startMicMonitor() }
+                            .disabled(model.inputMics.isEmpty)
+                            .accessibilityIdentifier("startMicMonitor")
+                    }
+                    if !model.micMonitorStatus.isEmpty {
+                        Text(model.micMonitorStatus).font(.callout).foregroundStyle(.secondary)
+                    }
+                }
             }
             Section {
                 Toggle("Keep AudioNet up to date automatically", isOn: $updater.automatic)
@@ -752,7 +778,10 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
         .frame(width: 520)
-        .onAppear { model.refreshMicDriver() }
+        .onAppear {
+            model.refreshMicDriver()
+            model.refreshMicMonitor()
+        }
     }
 }
 

@@ -719,6 +719,18 @@ final class AppModel: ObservableObject {
     @AppStorage("micDriverReminderShown", store: AccountStore.settings)
     var micDriverReminderShown = false
 
+    /// Feeding one of this Mac's microphones into the virtual mic (so you can
+    /// talk on a call that uses AudioNet while also streaming into it). Not
+    /// remembered between launches — pick a microphone each time — and it
+    /// stops when turned off or when AudioNet quits.
+    @Published var micMonitorRunning = false
+    @Published var micMonitorSource = ""
+    @Published var micMonitorStatus = ""
+
+    /// This Mac's microphones (its input sources), for the picker. The
+    /// virtual mic itself is never among them (the engine omits it).
+    var inputMics: [Source] { local.sources.filter(\.isInput) }
+
     static let micDriverPath = "/Library/Audio/Plug-Ins/HAL/AudioNet.driver"
 
     static func isMicDriverInstalled() -> Bool {
@@ -753,8 +765,52 @@ final class AppModel: ObservableObject {
             failure: "Could not install the AudioNet microphone")
     }
 
+    /// Picks a default microphone for the picker when none is chosen yet or
+    /// the chosen one is gone (Settings calls this when it opens).
+    func refreshMicMonitor() {
+        let mics = inputMics
+        if !mics.contains(where: { $0.id == micMonitorSource }) {
+            micMonitorSource = (mics.first { $0.isDefault } ?? mics.first)?.id ?? ""
+        }
+    }
+
+    /// Starts feeding the chosen microphone into the virtual mic, defaulting
+    /// to the system default input if none is chosen.
+    func startMicMonitor() {
+        let mics = inputMics
+        let id = mics.contains { $0.id == micMonitorSource }
+            ? micMonitorSource
+            : (mics.first { $0.isDefault } ?? mics.first)?.id ?? ""
+        guard !id.isEmpty else {
+            micMonitorStatus = "This Mac has no microphone to send."
+            announce(micMonitorStatus)
+            return
+        }
+        do {
+            try startMicToVirtmic(sourceId: id)
+            micMonitorSource = id
+            micMonitorRunning = true
+            let name = mics.first { $0.id == id }?.name ?? "the microphone"
+            micMonitorStatus = "Sending \(name) to AudioNet."
+            announce(micMonitorStatus)
+        } catch {
+            micMonitorRunning = false
+            micMonitorStatus = "Could not send the microphone to AudioNet: \(describe(error))"
+            announce(micMonitorStatus)
+        }
+    }
+
+    /// Stops feeding a microphone into the virtual mic.
+    func stopMicMonitor() {
+        stopMicToVirtmic()
+        micMonitorRunning = false
+        micMonitorStatus = "No longer sending a microphone to AudioNet."
+        announce(micMonitorStatus)
+    }
+
     /// Removes the driver and restarts Core Audio.
     func uninstallMicDriver() {
+        if micMonitorRunning { stopMicMonitor() }
         runMicDriver(
             "rm -rf /Library/Audio/Plug-Ins/HAL/AudioNet.driver && (killall coreaudiod || true)",
             success: "The AudioNet microphone is removed.",
