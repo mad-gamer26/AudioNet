@@ -118,20 +118,48 @@ unsafe impl Send for ShmWriter {}
 
 impl ShmWriter {
     fn create() -> Result<ShmWriter, String> {
+        Self::create_named(SHM_NAME)
+    }
+
+    fn create_named(name: &CStr) -> Result<ShmWriter, String> {
         let size = std::mem::size_of::<Shm>();
         // SAFETY: standard POSIX shared-memory setup; every call is checked.
         unsafe {
-            let fd = libc::shm_open(
-                SHM_NAME.as_ptr(),
+            let mut fd = libc::shm_open(
+                name.as_ptr(),
                 libc::O_CREAT | libc::O_RDWR,
                 0o666 as libc::c_uint,
             );
             if fd < 0 {
                 return Err("could not create the virtual microphone channel".into());
             }
-            if libc::ftruncate(fd, size as libc::off_t) != 0 {
+            // A fresh object has size 0 and is sized once. macOS rejects a
+            // second ftruncate on an already-sized object, so an existing one
+            // of the right size is kept as is (a relaunch, or a leftover from
+            // a past run, continues seamlessly); one of a different size (an
+            // old layout) is removed and remade fresh.
+            let mut st: libc::stat = std::mem::zeroed();
+            if libc::fstat(fd, &mut st) != 0 {
                 libc::close(fd);
                 return Err("could not size the virtual microphone channel".into());
+            }
+            if st.st_size as usize != size {
+                if st.st_size != 0 {
+                    libc::close(fd);
+                    libc::shm_unlink(name.as_ptr());
+                    fd = libc::shm_open(
+                        name.as_ptr(),
+                        libc::O_CREAT | libc::O_RDWR,
+                        0o666 as libc::c_uint,
+                    );
+                    if fd < 0 {
+                        return Err("could not create the virtual microphone channel".into());
+                    }
+                }
+                if libc::ftruncate(fd, size as libc::off_t) != 0 {
+                    libc::close(fd);
+                    return Err("could not size the virtual microphone channel".into());
+                }
             }
             // World-readable so coreaudiod (the _coreaudio user) can read it.
             libc::fchmod(fd, 0o666 as libc::mode_t);
@@ -277,4 +305,31 @@ fn mach_now() -> u64 {
     }
     // SAFETY: a plain read of the mach timebase counter.
     unsafe { mach_absolute_time() }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ShmWriter;
+    use std::ffi::CStr;
+
+    /// Regression: macOS rejects a second ftruncate on an already-sized POSIX
+    /// object, so opening a channel that already exists must not try to resize
+    /// it. Before the fix the second create failed with "could not size the
+    /// virtual microphone channel" on every relaunch.
+    #[test]
+    fn reopening_an_existing_channel_succeeds() {
+        let name: &CStr = c"/audionet-mic-test";
+        // SAFETY: just removing any stale test object by name.
+        unsafe { libc::shm_unlink(name.as_ptr()) };
+        let first = ShmWriter::create_named(name);
+        assert!(first.is_ok(), "first create failed: {:?}", first.err());
+        let second = ShmWriter::create_named(name);
+        assert!(
+            second.is_ok(),
+            "reopening the existing channel failed: {:?}",
+            second.err()
+        );
+        // SAFETY: remove the throwaway object the test created.
+        unsafe { libc::shm_unlink(name.as_ptr()) };
+    }
 }
