@@ -29,6 +29,14 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$here/Info.plist" "$app/Contents/Info.plist"
 
+# Stamp the driver with the workspace version, so the app can tell an
+# installed driver apart from a newer bundled one and offer to update it.
+version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' "$here/../../Cargo.toml" | head -1)
+if [ -n "$version" ]; then
+    /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $version" \
+        -c "Set :CFBundleVersion $version" "$app/Contents/Info.plist" >/dev/null 2>&1 || true
+fi
+
 # shellcheck disable=SC2086
 "$clang" $archs $sdkflag -bundle -mmacosx-version-min=14.0 -O2 -Wall -Wextra \
     -fvisibility=hidden \

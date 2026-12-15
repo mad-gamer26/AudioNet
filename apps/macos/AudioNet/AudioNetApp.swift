@@ -123,7 +123,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Mac that starts in the menu bar). It opens nothing else.
     private func offerMicDriver(_ model: AppModel) {
         model.refreshMicDriver()
-        guard !model.micDriverReminderShown, !model.micDriverInstalled else { return }
+        if model.micDriverInstalled {
+            // Installed but older than the driver bundled with this app (e.g.
+            // after an app update that carries a driver fix): offer to update
+            // it. Shown once per launch until the installed driver matches.
+            guard model.micDriverNeedsUpdate else { return }
+            let alert = NSAlert()
+            alert.messageText = "Update the AudioNet microphone?"
+            alert.informativeText =
+                "This update includes a newer version of the AudioNet microphone. "
+                + "Updating asks for your administrator password and briefly restarts the "
+                + "sound system. You can also do this any time in Settings."
+            alert.addButton(withTitle: "Update Now")
+            alert.addButton(withTitle: "Later")
+            NSApp.activate(ignoringOtherApps: true)
+            if alert.runModal() == .alertFirstButtonReturn { model.installMicDriver() }
+            return
+        }
+        guard !model.micDriverReminderShown else { return }
         model.micDriverReminderShown = true
         let alert = NSAlert()
         alert.messageText = "Use AudioNet as a microphone?"

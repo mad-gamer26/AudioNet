@@ -773,6 +773,39 @@ final class AppModel: ObservableObject {
         micDriverInstalled = AppModel.isMicDriverInstalled()
     }
 
+    /// The driver that ships inside this copy of AudioNet.
+    static var bundledMicDriverPath: String? {
+        Bundle.main.resourceURL?.appendingPathComponent("AudioNet.driver").path
+    }
+
+    /// The version string in a `.driver` bundle's Info.plist, or nil.
+    private static func driverVersion(at path: String) -> String? {
+        NSDictionary(contentsOfFile: path + "/Contents/Info.plist")?["CFBundleShortVersionString"] as? String
+    }
+
+    /// True when a driver is installed but older than the one bundled with
+    /// this app — so the app offers to update it (e.g. after an app update
+    /// that carries a driver fix).
+    var micDriverNeedsUpdate: Bool {
+        guard micDriverInstalled,
+              let bundled = AppModel.bundledMicDriverPath,
+              let installedVersion = AppModel.driverVersion(at: AppModel.micDriverPath),
+              let bundledVersion = AppModel.driverVersion(at: bundled) else { return false }
+        return AppModel.versionLess(installedVersion, than: bundledVersion)
+    }
+
+    /// Compares dotted numeric versions: "1.5.0" < "1.5.2".
+    static func versionLess(_ a: String, than b: String) -> Bool {
+        let pa = a.split(separator: ".").map { Int($0) ?? 0 }
+        let pb = b.split(separator: ".").map { Int($0) ?? 0 }
+        for i in 0 ..< max(pa.count, pb.count) {
+            let x = i < pa.count ? pa[i] : 0
+            let y = i < pb.count ? pb[i] : 0
+            if x != y { return x < y }
+        }
+        return false
+    }
+
     /// Installs the bundled driver into the system (one administrator
     /// password prompt) and restarts Core Audio. Audio briefly stops while
     /// Core Audio restarts.
