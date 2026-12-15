@@ -494,35 +494,55 @@ pub fn local_audio() -> Result<LocalAudio, AudioNetError> {
 /// recording app that picked "AudioNet" hears it alongside any stream playing
 /// into it. Replaces any microphone already being fed. macOS only; the
 /// virtual microphone must be installed.
-#[cfg(target_os = "macos")]
+// Exported on every platform so the generated UniFFI bindings match the
+// library on each one; the virtual microphone itself exists only on macOS,
+// where these do the work — elsewhere they are a no-op (or report that it is
+// unavailable). Without this, bindings generated on macOS reference symbols
+// that an iOS/Android build does not contain, and linking fails.
 #[uniffi::export]
 pub fn start_mic_to_virtmic(source_id: String) -> Result<(), AudioNetError> {
-    audionet_node::mic_monitor::start(&source_id)?;
-    Ok(())
+    #[cfg(target_os = "macos")]
+    {
+        audionet_node::mic_monitor::start(&source_id)?;
+        Ok(())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = source_id;
+        Err("the AudioNet virtual microphone is available only on macOS".to_owned().into())
+    }
 }
 
 /// Stops feeding a microphone into the virtual microphone. macOS only.
-#[cfg(target_os = "macos")]
 #[uniffi::export]
 pub fn stop_mic_to_virtmic() {
+    #[cfg(target_os = "macos")]
     audionet_node::mic_monitor::stop();
 }
 
 /// Sets the volume of the microphone being fed into the virtual microphone,
 /// `0.0` (silent) to `1.0` (full). Takes effect at once; kept for the next
 /// time a microphone is sent. macOS only.
-#[cfg(target_os = "macos")]
 #[uniffi::export]
 pub fn set_mic_to_virtmic_volume(volume: f32) {
+    #[cfg(target_os = "macos")]
     audionet_node::mic_monitor::set_volume(volume);
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = volume;
+    }
 }
 
 /// Mutes or unmutes the microphone being fed into the virtual microphone,
 /// without changing its volume. Takes effect at once. macOS only.
-#[cfg(target_os = "macos")]
 #[uniffi::export]
 pub fn set_mic_to_virtmic_muted(muted: bool) {
+    #[cfg(target_os = "macos")]
     audionet_node::mic_monitor::set_muted(muted);
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = muted;
+    }
 }
 
 /// The engine's version, e.g. "0.4.0".
