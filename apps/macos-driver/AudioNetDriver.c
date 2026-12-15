@@ -75,6 +75,12 @@ static pthread_t gMonitorThread;
 static int gMonitorStarted = 0;
 static UInt64 gReadFrame = 0;        /* device read cursor, in frames */
 static int gNeedResync = 1;
+static UInt64 gCycleStart = 0;       /* ring position all clients read this IO cycle */
+static UInt64 gLastCycle = 0;        /* mIOCycleCounter of the last cursor advance */
+static int gCycleValid = 0;          /* whether gLastCycle/gCycleStart are valid */
+#if AUDIONET_DRIVER_DEBUG
+static UInt64 gDbgResyncs = 0, gDbgAdvances = 0, gDbgFrames = 0, gDbgCalls = 0;
+#endif
 
 /* host-time units helpers */
 static double gHostTicksPerSecond = 0.0;
@@ -621,6 +627,8 @@ static OSStatus StartIO(AudioServerPlugInDriverRef inDriver, AudioObjectID inDev
         gAnchorSampleTime = 0;
         gReadFrame = 0;
         gNeedResync = 1;
+        gCycleValid = 0;
+        gCycleStart = 0;
     }
     ++gIOCount;
     pthread_mutex_unlock(&gMutex);
@@ -721,6 +729,17 @@ static OSStatus DoIOOperation(AudioServerPlugInDriverRef inDriver, AudioObjectID
     memset(out, 0, (size_t)frames * AUDIONET_CHANNELS * sizeof(float));
 
     const audionet_shm_t *shm = atomic_load_explicit(&gShm, memory_order_acquire);
+#if AUDIONET_DRIVER_DEBUG
+    {
+        static UInt64 dn = 0;
+        if (++dn % 100 == 0) {
+            int ready = ShmReady(shm);
+            double age = (shm && ready) ? (double)(mach_absolute_time() - shm->host_time) / gHostTicksPerSecond : -1.0;
+            unsigned long long ww = (shm && ready) ? (unsigned long long)shm->write_frame : 0ULL;
+            LOG("io: ready=%d age=%.3f w=%llu shm=%p", ready, age, ww, (const void *)shm);
+        }
+    }
+#endif
     if (!ShmReady(shm)) {
         return 0; /* silence */
     }
@@ -737,15 +756,49 @@ static OSStatus DoIOOperation(AudioServerPlugInDriverRef inDriver, AudioObjectID
 
     UInt64 w = atomic_load_explicit((_Atomic uint64_t *)&shm->write_frame, memory_order_acquire);
 
-    /* Keep ~2 IO buffers of lead so small jitter does not underrun. */
-    UInt64 lead = (UInt64)frames * 2;
-    if (gNeedResync || gReadFrame + frames + lead < w || gReadFrame > w) {
-        gReadFrame = (w > lead) ? (w - lead) : 0;
-        gNeedResync = 0;
+    /* Advance the read cursor ONCE per IO cycle, not once per client. The host
+     * calls this for every app capturing the device, all within one cycle
+     * (same mIOCycleCounter); the window is chosen once and given to every
+     * client, so the read rate stays steady no matter how many apps capture at
+     * once. (A single cursor advanced on every call ran N times too fast with
+     * N clients, overran the writer and resynced constantly -- the stutter.) */
+    /* A cushion behind the writer that absorbs scheduling jitter when several
+     * apps capture at once: big enough that a brief writer stall cannot let
+     * the read cursor reach the write head (which glitches). ~40 ms, but at
+     * least two IO buffers for tiny buffer sizes. */
+    UInt64 lead = AUDIONET_SAMPLE_RATE / 25;
+    if (lead < (UInt64)frames * 2) lead = (UInt64)frames * 2;
+#if AUDIONET_DRIVER_DEBUG
+    gDbgCalls++;
+#endif
+    UInt64 cycle = inIOCycleInfo ? inIOCycleInfo->mIOCycleCounter : gLastCycle;
+    if (!gCycleValid || cycle != gLastCycle) {
+        if (gNeedResync || gReadFrame + frames + lead < w || gReadFrame > w) {
+            gReadFrame = (w > lead) ? (w - lead) : 0;
+            gNeedResync = 0;
+#if AUDIONET_DRIVER_DEBUG
+            gDbgResyncs++;
+#endif
+        }
+        gCycleStart = gReadFrame;
+        gReadFrame += frames;
+        gLastCycle = cycle;
+        gCycleValid = 1;
+#if AUDIONET_DRIVER_DEBUG
+        gDbgAdvances++;
+        gDbgFrames += frames;
+        if (gDbgFrames >= AUDIONET_SAMPLE_RATE) {
+            LOG("stress: DoIO-calls/s=%llu advances/s=%llu resyncs/s=%llu w=%llu cursor=%llu lead=%lld",
+                (unsigned long long)gDbgCalls, (unsigned long long)gDbgAdvances,
+                (unsigned long long)gDbgResyncs, (unsigned long long)w,
+                (unsigned long long)gCycleStart, (long long)w - (long long)gCycleStart);
+            gDbgFrames = 0; gDbgAdvances = 0; gDbgResyncs = 0; gDbgCalls = 0;
+        }
+#endif
     }
 
     for (UInt32 i = 0; i < frames; ++i) {
-        UInt64 pos = gReadFrame + i;
+        UInt64 pos = gCycleStart + i;
         /* Only read positions the writer has produced and not yet overwritten. */
         if (pos < w && pos + AUDIONET_RING_FRAMES > w) {
             UInt64 slot = (pos % AUDIONET_RING_FRAMES) * AUDIONET_CHANNELS;
@@ -754,23 +807,6 @@ static OSStatus DoIOOperation(AudioServerPlugInDriverRef inDriver, AudioObjectID
         }
         /* else: leave the silence memset wrote */
     }
-    gReadFrame += frames;
-#if AUDIONET_DRIVER_DEBUG
-    {
-        static UInt64 dbgFrames = 0;
-        static float dbgPeak = 0.0f;
-        for (UInt32 i = 0; i < frames * AUDIONET_CHANNELS; ++i) {
-            float a = out[i] < 0 ? -out[i] : out[i];
-            if (a > dbgPeak) dbgPeak = a;
-        }
-        dbgFrames += frames;
-        if (dbgFrames >= AUDIONET_SAMPLE_RATE) {
-            LOG("DoIO read peak=%.4f (w=%llu read=%llu)", dbgPeak, w, gReadFrame);
-            dbgFrames = 0;
-            dbgPeak = 0.0f;
-        }
-    }
-#endif
     return 0;
 }
 
