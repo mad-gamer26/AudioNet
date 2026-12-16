@@ -97,7 +97,9 @@ pub fn query(socket: &UdpSocket, server: SocketAddr) -> Option<SocketAddr> {
         if socket.send_to(&req, server).is_err() {
             break;
         }
-        while let Ok((n, from)) = socket.recv_from(&mut buf) {
+        while let Ok((n, from)) =
+            crate::udp_wait::recv_from_within(socket, &mut buf, Duration::from_millis(400))
+        {
             if from == server
                 && let Some(a) = parse_binding_response(&buf[..n], &txid)
             {

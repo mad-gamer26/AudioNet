@@ -120,13 +120,11 @@ impl Relay {
                 }
                 _ => {}
             }
-            let _ = socket.set_read_timeout(Some(
-                deadline
-                    .saturating_duration_since(now)
-                    .min(Duration::from_millis(50))
-                    .max(Duration::from_millis(1)),
-            ));
-            if let Ok((n, from)) = socket.recv_from(&mut buf)
+            let wait = deadline
+                .saturating_duration_since(now)
+                .min(Duration::from_millis(50))
+                .max(Duration::from_millis(1));
+            if let Ok((n, from)) = crate::udp_wait::recv_from_within(socket, &mut buf, wait)
                 && from == relay.server
             {
                 // turn-client-proto ignores an error the server cannot

@@ -1246,8 +1246,8 @@ fn run(
             .saturating_duration_since(Instant::now())
             .min(PUMP_INTERVAL.max(min_wait))
             .max(min_wait);
-        let _ = socket.set_read_timeout(Some(wait));
-        let received_packet = socket.recv_from(&mut buf);
+        // Not a read timeout on Windows: see udp_wait.rs (the 2026-12 crashes).
+        let received_packet = crate::udp_wait::recv_from_within(&socket, &mut buf, wait);
         if received_packet.is_ok() {
             received += 1;
         }
