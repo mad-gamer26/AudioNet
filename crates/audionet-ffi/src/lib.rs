@@ -509,7 +509,9 @@ pub fn start_mic_to_virtmic(source_id: String) -> Result<(), AudioNetError> {
     #[cfg(not(target_os = "macos"))]
     {
         let _ = source_id;
-        Err("the AudioNet virtual microphone is available only on macOS".to_owned().into())
+        Err("the AudioNet virtual microphone is available only on macOS"
+            .to_owned()
+            .into())
     }
 }
 

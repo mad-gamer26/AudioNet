@@ -9,8 +9,8 @@
 //! [`stop`] (or quitting the app) ends it.
 
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use audionet_audio::render::RenderSource;
 use audionet_audio::ring::RingConsumer;
@@ -74,10 +74,7 @@ pub fn stop() {
 
 /// Whether a microphone is currently being fed into the virtual microphone.
 pub fn is_running() -> bool {
-    MONITOR
-        .lock()
-        .map(|s| s.is_some())
-        .unwrap_or(false)
+    MONITOR.lock().map(|s| s.is_some()).unwrap_or(false)
 }
 
 /// Bridges a capture stream to the virtual microphone's render pulls: the
@@ -117,7 +114,12 @@ impl MicBridge {
 }
 
 impl RenderSource for MicBridge {
-    fn prepare(&mut self, _device_rate: u32, _channels: usize, _max_frames: usize) -> Result<(), String> {
+    fn prepare(
+        &mut self,
+        _device_rate: u32,
+        _channels: usize,
+        _max_frames: usize,
+    ) -> Result<(), String> {
         // The virtual microphone is always 48 kHz stereo; nothing to set up.
         Ok(())
     }
@@ -144,7 +146,9 @@ impl RenderSource for MicBridge {
             if got == 0 {
                 break;
             }
-            adapter.process(&read_buf[..got * *channels], |s| fifo.extend(s.iter().copied()));
+            adapter.process(&read_buf[..got * *channels], |s| {
+                fifo.extend(s.iter().copied())
+            });
             if fifo.len() > cap {
                 let drop = fifo.len() - cap;
                 fifo.drain(..drop);
