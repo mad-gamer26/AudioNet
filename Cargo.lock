@@ -391,7 +391,6 @@ dependencies = [
  "tracing",
  "turn-client-proto",
  "ureq",
- "windows",
 ]
 
 [[package]]

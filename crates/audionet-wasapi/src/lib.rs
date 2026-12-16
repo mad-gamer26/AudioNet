@@ -8,7 +8,8 @@
 //! # Unsafe code
 //!
 //! All `unsafe` is confined to the `cfg(windows)` modules `capture`, `com`,
-//! `enumerate`, `notify`, `process` and `render`, and every block carries a `SAFETY:`
+//! `enumerate`, `notify`, `process`, `render` and `socket` (WSAPoll for
+//! `audionet-node`), and every block carries a `SAFETY:`
 //! comment. Parsing of Windows data structures (`waveformat`) is safe Rust
 //! over byte slices so it can be tested deterministically on any platform.
 
@@ -28,6 +29,8 @@ pub mod process;
 pub mod render;
 #[cfg(windows)]
 pub mod settings;
+#[cfg(windows)]
+pub mod socket;
 
 use audionet_audio::{BackendError, EndpointEnumerator, EndpointInventory, EnumerationOptions};
 use audionet_protocol::AudioBackend;

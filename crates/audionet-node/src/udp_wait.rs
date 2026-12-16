@@ -8,8 +8,9 @@
 //! indeterminate state after such a timeout. Measured 2026-12-15 on a Windows
 //! VM: crashes in `Relay::flush` with a saved register overwritten by the
 //! received byte count, the zeroed status beside it (10 of 10 dumps in
-//! `Relay::flush`). So on Windows this waits with `WSAPoll` and receives only
-//! once a datagram is queued: no receive is ever left pending. Elsewhere a
+//! `Relay::flush`). So on Windows this waits with `WSAPoll` (in `audionet-wasapi`,
+//! where the Windows `unsafe` lives) and receives only once a datagram is
+//! queued: no receive is ever left pending. Elsewhere a
 //! read timeout is safe and is used as before.
 
 use std::io;
@@ -26,7 +27,7 @@ pub(crate) fn recv_from_within(
 ) -> io::Result<(usize, SocketAddr)> {
     #[cfg(windows)]
     {
-        if !readable_within(socket, wait)? {
+        if !audionet_wasapi::socket::readable_within(socket, wait)? {
             return Err(io::Error::from(io::ErrorKind::TimedOut));
         }
         // A datagram (or a pending error, such as an ICMP "port unreachable"
@@ -38,30 +39,6 @@ pub(crate) fn recv_from_within(
         let _ = socket.set_read_timeout(Some(wait));
         socket.recv_from(buf)
     }
-}
-
-/// Whether `socket` has a datagram (or an error) to read within `wait`.
-#[cfg(windows)]
-fn readable_within(socket: &UdpSocket, wait: Duration) -> io::Result<bool> {
-    use std::os::windows::io::AsRawSocket;
-    use windows::Win32::Networking::WinSock::{
-        POLLRDNORM, SOCKET, SOCKET_ERROR, WSAPOLLFD, WSAPoll,
-    };
-
-    let mut fd = WSAPOLLFD {
-        fd: SOCKET(socket.as_raw_socket() as usize),
-        events: POLLRDNORM,
-        revents: Default::default(),
-    };
-    // Rounded up, so a wait under a millisecond still waits (0 only checks).
-    let ms = i32::try_from(wait.as_nanos().div_ceil(1_000_000)).unwrap_or(i32::MAX);
-    // SAFETY: `fd` is one valid WSAPOLLFD that outlives the call, and the
-    // socket handle stays open (borrowed) for its duration.
-    let n = unsafe { WSAPoll(&mut fd, 1, ms) };
-    if n == SOCKET_ERROR {
-        return Err(io::Error::last_os_error());
-    }
-    Ok(n > 0)
 }
 
 #[cfg(test)]

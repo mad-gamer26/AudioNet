@@ -29,8 +29,6 @@ turn-client-proto.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 audionet-wasapi.workspace = true
-# WSAPoll, for waiting on UDP safely (udp_wait.rs).
-windows = { workspace = true, features = ["Win32_Networking_WinSock"] }
 
 [target.'cfg(not(windows))'.dependencies]
 cpal.workspace = true
